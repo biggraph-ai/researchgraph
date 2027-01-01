@@ -6,6 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from . import paragraph_cli
 from .compiler import approvals_for, compile_document, plan, validate_plan
 from .config import Settings
 from .evaluate import blind_pairs, compare_measurements, mutations
@@ -24,6 +25,8 @@ def main(argv=None):
         prog="kgec", description="Review-gated knowledge graph editing compiler"
     )
     sub = p.add_subparsers(dest="cmd", required=True)
+
+    paragraph_cli.register(sub)
 
     def cmd(n, *args):
         q = sub.add_parser(n)
@@ -97,6 +100,8 @@ def main(argv=None):
 
 
 def execute(args, settings):
+    if hasattr(args, "paragraph_action"):
+        return paragraph_cli.execute(args, settings)
     if args.cmd == "extract":
         save(args.suggestions, extract(ingest(args.source)))
     elif args.cmd in {"query", "conflicts", "visualize"}:

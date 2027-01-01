@@ -128,11 +128,12 @@ class Graph:
             raise KGECError("Conflicting reviewed claims require independent review")
         return ctx
 
-    def context(self, s, max_chars=140000):
-        if s not in self.nodes:
-            raise KGECError("Unknown span")
-        selected = {s}
-        pending = [s]
+    def closure(self, roots):
+        """All mandatory incoming and outgoing dependencies, without document order."""
+        selected = set(roots)
+        if not selected or not selected.issubset(self.nodes):
+            raise KGECError("Unknown or empty dependency roots")
+        pending = list(selected)
         while pending:
             current = pending.pop()
             for e in self.out[current] + self.inc[current]:
@@ -142,6 +143,10 @@ class Graph:
                 if other not in selected:
                     selected.add(other)
                     pending.append(other)
+        return selected
+
+    def context(self, s, max_chars=140000):
+        selected = self.closure([s])
         ns = [self.nodes[k] for k in sorted(selected)]
         relations = sorted(
             [

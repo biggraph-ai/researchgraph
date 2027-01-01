@@ -9,6 +9,11 @@ from .util import KGECError
 
 # Ordered by publication. The document is the commit point for compilation.
 OUTPUTS = {
+    "subgraph build": ("output",),
+    "subgraph validate": (),
+    "subgraph inspect": (),
+    "subgraph impact": ("output",),
+    "brief": ("output",),
     "extract": ("suggestions",),
     "query": ("report",),
     "conflicts": ("report",),

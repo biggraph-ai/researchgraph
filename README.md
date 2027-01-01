@@ -1,4 +1,4 @@
-# KGEC Agent 3.2
+# KGEC Agent 3.3
 **Knowledge-Graph-Grounded Editing Compiler** | Python 3.11+ | runnable reference implementation
 
 KGEC treats academic editing as source-bound patch compilation. It keeps domain concepts, claim obligations, evidence/qualification relationships and author-voice preferences separate. No detector score is used to select or generate a rewrite. The result is review-gated, not a formal guarantee of semantic equivalence.
@@ -25,6 +25,51 @@ bash examples/replay.sh
 [The replay script](examples/replay.sh) creates a fresh directory for each run, prints its path, and exercises annotation review, ingestion, profiling, planning, compilation, mutations, blind pairs and both measurement locks. It uses synthetic fixtures and does not transmit data.
 
 The synthetic preview is not approved output. Private research fixtures and run artifacts must be kept local and out of Git.
+
+## ParaSubgraph Engine
+
+Run `bash examples/paragraphs.sh` from the project root. The synthetic example builds a reviewed graph, prepares a manuscript brief and an outline snapshot, changes an upstream objective, checks which paragraphs need rebuilding and writes a new brief. All outputs stay in a fresh directory under `runs/`.
+
+### Write from a reviewed manuscript
+
+Set `run` to the directory printed by that example. Use fresh output names on each invocation.
+
+```sh
+src=examples/paragraphs.md
+graph="$run/graph.json"
+python -m kgec subgraph build "$src" "$graph" --paragraph b:01:01 \
+  --objective "Summarize token usage relative to Method B." \
+  --preference "State the conditions first." --output "$run/sample.json"
+python -m kgec subgraph inspect "$run/sample.json"
+python -m kgec subgraph validate "$src" "$graph" "$run/sample.json"
+python -m kgec brief "$src" "$graph" "$run/sample.json" --output "$run/sample.md"
+```
+
+Select a reviewed, editable source block ID or its paragraph node ID. The brief includes its section, role, immediate neighboring blocks, obligations, exact evidence locations, citations, connected context and preservation checklist. Neighbors supply continuity only. Repeat `--preference` for explicit writing guidance. A preference cannot override a scientific constraint.
+
+### Plan a new paragraph from an outline
+
+Use [the example outline](examples/outline.json) as a template. Set `source_sha256` to the evidence graph's source hash. In document order, give each paragraph a unique ID, section, objective, role and reviewed claim IDs. Optional `depends_on` lists other outline paragraph IDs. Optional `preferences` lists author instructions. The outline requires a reviewed source graph even when the target manuscript has yet to be drafted.
+
+```sh
+python -m kgec subgraph build "$src" "$graph" --outline examples/outline.json \
+  --paragraph P2 --output "$run/new.json"
+python -m kgec subgraph impact "$src" "$graph" "$run/sample.json" "$run/new.json" \
+  --outline "$run/revised.json" --output "$run/changes.json"
+python -m kgec subgraph build "$src" "$graph" --outline "$run/revised.json" \
+  --paragraph P2 --previous "$run/new.json" --output "$run/new-v2.json"
+python -m kgec brief "$src" "$graph" "$run/new-v2.json" \
+  --outline "$run/revised.json" --output "$run/new-v2.md"
+```
+
+### Evidence and revision rules
+
+- Every required claim and transitive prerequisite needs a reviewed, uniquely anchored evidence quote. A citation or a block-level link alone is insufficient. See [the synthetic example](examples/paragraphs.sh) for the claim-level `evidence` field. A human must assess whether the quote supports the assertion.
+- Required context follows the same graph links as the compiler. Reviewed claims on explicit `DEPENDS_ON` targets become prerequisites. Shared concepts can bring in background context without adding claims to write. Outline cycles are invalid. Source graph cycles are traversed once. The engine rejects contexts over `KGEC_MAX_CHARS` without truncating them.
+- Build saves a diagnostic `REVIEW_REQUIRED` snapshot for missing evidence or connected conflicts. Inspect lists their IDs. Validate and brief refuse that snapshot. Fix the reviewed inputs and rebuild. `READY_TO_DRAFT` permits writing a brief only. Patch review and compilation remain separate.
+- Inspect checks internal hashes offline. Validate and brief rebuild against the current source, graph and, for outline entries, the supplied current outline. Impact checks multiple snapshots and reports `INVALIDATED` for stale or unavailable dependencies. These checks run on demand. No background watcher edits saved files.
+- The version hash covers the revision and ordered history of previous hashes. Keep past files for audit. Use `--previous` for the same paragraph and source. Manuscript objectives and preferences carry forward unless replaced. Changing source bytes requires new source review and a fresh history. A disconnected graph change can leave a snapshot valid.
+- Snapshots and briefs contain manuscript text. Keep them private. The graph, plan and review contracts remain at 3.2. Outline and paragraph contracts use 3.3.
 
 ## Typed research graph
 
@@ -65,7 +110,7 @@ Add an `evidence` array to an individual claim, for example `[{"span":"b:01:03",
 
 - Rebuild 3.0 and 3.1 annotation approvals, graphs, plans and reviews from the original source. Bare annotation mappings and unreviewed suggestions are accepted only by `review-annotations`. Ingestion without annotations leaves every block protected.
 - Give every output a fresh path. To extend review or preference history, supply `--previous OLD_FILE` to `review` or `learn` and write a new revision. Preserve the complete history including rejections.
-- Export the six versioned JSON Schemas with `python -m kgec.schemas runs/schemas`. Runtime checks additionally validate source bytes, offsets, relationships, approval hashes and patch dependencies.
+- Export the eight versioned JSON Schemas with `python -m kgec.schemas runs/schemas`. Runtime checks additionally validate source bytes, offsets, relationships, approval hashes and patch dependencies.
 - Set `KGEC_MAX_SPANS` (default 1000, minimum 0), `KGEC_MAX_CHARS` (1–140000, default 140000) or `KGEC_FONT_DIR` in the environment. The plan flag `--max-spans` overrides the span default. Upload consent always requires a command flag.
 
 The graph follows evidence, claim, concept and revision links in both directions until no new nodes remain. Document membership and reading order do not expand the selection. Oversized contexts produce an author question. An unrelated disconnected node does not invalidate a patch.

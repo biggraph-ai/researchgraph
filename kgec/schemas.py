@@ -218,17 +218,67 @@ class Edge(Strict):
     to: Text
 
 
+GraphNode = Annotated[
+    Document | Block | Obligation | Concept | Mention | Citation,
+    Field(discriminator="type"),
+]
+
+
 class GraphData(Strict):
     version: Literal["KGEC-3.2"] = Field(alias="schema")
     source_sha256: Hash
     review: Approval | None
-    nodes: list[
-        Annotated[
-            Document | Block | Obligation | Concept | Mention | Citation,
-            Field(discriminator="type"),
-        ]
-    ]
+    nodes: list[GraphNode]
     edges: list[Edge]
+
+
+class ParagraphSpec(Strict):
+    id: Text
+    section: Text
+    objective: Text
+    role: Text
+    claims: list[Text] = Field(min_length=1)
+    depends_on: list[Text] = Field(default_factory=list)
+    preferences: list[Text] = Field(default_factory=list)
+
+
+class Outline(Strict):
+    version: Literal["KGEC-outline-3.3"] = Field(alias="schema")
+    source_sha256: Hash
+    paragraphs: list[ParagraphSpec] = Field(min_length=1)
+
+
+class Neighbor(Strict):
+    id: Text
+    objective: Text
+    role: Text
+
+
+class ParaSubgraph(Strict):
+    version: Literal["KGEC-paragraph-3.3"] = Field(alias="schema")
+    mode: Literal["manuscript", "outline"]
+    source_sha256: Hash
+    paragraph_id: Text
+    span: SpanId | None
+    section: Text
+    objective: Text
+    role: Text
+    preferences: list[Text]
+    previous: Neighbor | None
+    following: Neighbor | None
+    dependencies: list[ParagraphSpec]
+    depends_on: list[Text]
+    claims: list[Text] = Field(min_length=1)
+    prerequisite_claims: list[Text]
+    missing_evidence: list[Text]
+    conflicts: list[Edge]
+    nodes: list[GraphNode]
+    edges: list[Edge]
+    status: Literal["READY_TO_DRAFT", "REVIEW_REQUIRED"]
+    dependency_hash: Hash
+    revision: int = Field(ge=1)
+    history: list[Hash]
+    version_hash: Hash
 
 
 class Screen(Strict):
@@ -343,8 +393,11 @@ if __name__ == "__main__":
         "graph": GraphData,
         "plan": Plan,
         "reviews": list[Review],
+        "outline": Outline,
+        "paragraph": ParaSubgraph,
     }.items():
         data = TypeAdapter(model).json_schema()
-        data["$id"] = f"urn:kgec:3.2:{name}"
+        version = "3.3" if name in {"outline", "paragraph"} else "3.2"
+        data["$id"] = f"urn:kgec:{version}:{name}"
         data["$schema"] = "https://json-schema.org/draft/2020-12/schema"
-        save(Path(sys.argv[1]) / f"{name}-3.2.json", data)
+        save(Path(sys.argv[1]) / f"{name}-{version}.json", data)

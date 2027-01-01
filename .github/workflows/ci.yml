@@ -27,3 +27,4 @@ jobs:
           python -c 'import json; r=json.load(open("runs/mutations.json")); assert r["correct"] == r["total"] == 13'
           bash examples/replay.sh
           bash examples/research.sh
+          bash examples/paragraphs.sh

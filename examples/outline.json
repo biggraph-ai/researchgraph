@@ -1,0 +1,22 @@
+{
+  "schema": "KGEC-outline-3.3",
+  "source_sha256": "06434483b2eb6a132b457a35cc5569a1eacff7b630f37ef9f2bb419e135f6c09",
+  "paragraphs": [
+    {
+      "id": "P1",
+      "section": "Pilot results",
+      "role": "comparison",
+      "objective": "Compare token use under the tested conditions.",
+      "claims": ["claim:b:01:01:0"]
+    },
+    {
+      "id": "P2",
+      "section": "Pilot results",
+      "role": "measurement",
+      "objective": "Report the duration of Trial A without attributing it to token savings.",
+      "claims": ["claim:b:01:02:0"],
+      "depends_on": ["P1"],
+      "preferences": ["Use the trial name and keep the unit beside the value."]
+    }
+  ]
+}

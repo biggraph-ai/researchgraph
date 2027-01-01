@@ -1,6 +1,6 @@
-# KGEC 3.2 handoff
+# KGEC 3.3 handoff
 
-Phase 2 builds on 3.1 commit `813b309`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
+Phase 3 builds on 3.2 commit `6cabbeb`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
 
 ## Reproduce offline
 
@@ -14,6 +14,7 @@ python -m kgec mutations runs/mutations.json
 python -m kgec.schemas runs/schemas
 bash examples/replay.sh
 bash examples/research.sh
+bash examples/paragraphs.sh
 ```
 
 Use new filenames for subsequent runs. The replay creates its own fresh directory. CI runs the offline workflow on Python 3.11 and 3.12. Live model and Pangram APIs remain unverified. Keep uploads opt-in and classifier measurements isolated from generation and acceptance.
@@ -32,6 +33,13 @@ Use new filenames for subsequent runs. The replay creates its own fresh director
 - `extract` produces unreviewed suggestions only. `Graph` rebuilds the typed graph on load. `editing_context` rejects connected conflicts before generation and again at commit. `check_candidate` protects referenced evidence and reviewed tags. The same scientific guards run on replay and model candidates.
 - Keep the original 13 mutation outcomes separate from the additional 20 scientific scenarios. Extend the grammar alongside positive and negative test pairs. Basic sentence splitting, exact name matching and limited unit syntax leave many research claims outside its scope.
 
+## Paragraph subgraphs
+
+- `kgec/subgraphs.py` builds deterministic manuscript or outline snapshots. `Graph.closure` is shared with the compiler. Preserve complete evidence closure, protected source policies and context limits. `kgec/paragraph_cli.py` registers build, inspect, validate, impact and brief.
+- Reuse 3.2 graphs. The new 3.3 contracts are exported alongside the six unchanged contracts. Manual objectives and preferences are local inputs. Outlines reference reviewed claim IDs from one source. They supply no new scientific facts.
+- Inspect checks local hashes only. Revalidate against the current inputs before use. Impact detects stale dependencies on demand. Store revisions separately. Missing claim-level evidence and connected conflicts prevent writing briefs. Readiness grants no patch approval.
+- See README.md for runnable commands and examples/paragraphs.sh for a two-revision synthetic workflow. Keep author drafts and evidence local.
+
 ## Next phase
 
-Build paragraph subgraphs and writing briefs using source block IDs and stable paragraph anchors. Keep exploratory query depth separate from required evidence closure. Preserve independent patch approvals. Later work includes TeX parsing, authenticated review, independent technical review and controlled multi-author studies.
+Extend document ingestion and structure extraction. Preserve block and paragraph provenance across parsing, especially around TeX syntax, equations, tables and multi-column PDFs. Current paragraph anchors follow extracted blocks. New parser versions must invalidate affected snapshots or migrate them with explicit checks. Later work includes personalized writing sessions, independent review, authenticated identities and controlled multi-author studies.
