@@ -42,7 +42,7 @@ def record_feedback(path, entry, *, previous=None):
     """Write a new review history while preserving any prior revision."""
     from .schemas import check_reviews
     rows = check_reviews(load(previous)) if previous else []
-    record = {**entry, "version": "KGEC-review-3.1", "timestamp": now()}
+    record = {**entry, "version": "KGEC-review-3.2", "timestamp": now()}
     save(path, check_reviews([*rows, record]))
 
 def rating_summary(ratings):

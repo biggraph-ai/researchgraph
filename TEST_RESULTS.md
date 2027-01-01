@@ -1,16 +1,18 @@
-# KGEC 3.1 offline verification
+# KGEC 3.2 offline verification
 
-Local environment used CPython 3.12.14, locked application dependencies and Nimbus Roman fonts.
+A fresh locked CPython 3.12.14 environment with Nimbus Roman fonts ran the following checks.
 
 | Check | Observed result |
 | --- | --- |
-| Baseline before changes | 40 tests passed |
-| Phase 1 regression suite | 66 passed, zero failures or skips |
-| Fixed synthetic mutations | 13/13 expected decisions, including 11 rejected corruptions and two accepted valid examples |
-| Synthetic text replay | One pending patch, preview digest verified, blind pair and separate key, distinct source and candidate locks |
-| Synthetic PDF preview | One edited block and zero changed pixels outside the allowed region |
-| Schema export | Six versioned JSON Schema documents |
+| Phase 1 baseline | 66 tests passed |
+| Phase 2 suite | 92 passed, zero failures or skips |
+| Original literal benchmark | 13/13 expected decisions |
+| Scientific benchmark | 20/20 expected decisions, four valid and sixteen corrupted |
+| Existing replay | Preview digest, separate blind key and both measurement locks verified |
+| Typed research example | 34 nodes, 45 edges, one pending patch, one rejected unit change |
+| Synthetic PDF preview | One edited block, zero outside-region pixel differences |
+| Schema export | Six versioned 3.2 JSON Schema documents |
 
-The original 40 test cases remain. Their fixtures now use explicit annotation approval. The suggestion test checks rejection before approval and eligibility after approval. The 26 added tests cover malformed inputs, source binding, policy tampering, dependency cycles, stale multi-hop context, review chains, CLI paths, staging errors, competing writers and rollback.
+The 26 additional tests exercise exact anchors, unreviewed proposals, graph round trips, shared concepts, altered relationships, conditions, comparison direction, measurement bindings, conflict gating, evidence, structural protection, graph queries, visualization data and stale sources. Run the commands in CODEX_HANDOFF.md to reproduce.
 
-The benchmark exercises a single synthetic statement with supplied literal constraints. Semantic equivalence, real author voice and complex PDF layouts need separate evaluation. Network adapters use mocked or offline inputs. No real manuscript was approved. GitHub Actions was configured and has not been run remotely.
+These tests use synthetic examples. They do not establish semantic equivalence, scientific validity or authorship. Network providers were mocked or offline. No live API calls or real manuscript approvals were performed. The updated GitHub Actions workflow has not run remotely.

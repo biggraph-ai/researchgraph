@@ -12,6 +12,33 @@ from .util import KGECError, compact, digest, fingerprint, now
 from .voice import measure
 
 
+def check_candidate(span, html, claims, context):
+    checks, text = test(span["text"], html, claims)
+    for node in context["nodes"]:
+        anchor = node.get("anchor")
+        if (
+            anchor
+            and anchor["span"] == span["id"]
+            and node["type"]
+            in {
+                "entity",
+                "evidence",
+                "definition",
+                "limitation",
+                "hypothesis",
+                "experiment",
+                "author",
+                "equation",
+                "table",
+                "figure",
+            }
+        ):
+            checks["preserve:" + node["id"]] = text.count(node["text"]) == span[
+                "text"
+            ].count(node["text"])
+    return checks, text
+
+
 def plan(
     g, source, provider, profile=None, reviewer=None, max_spans=1000, max_chars=140000
 ):
@@ -26,13 +53,13 @@ def plan(
             claims = g.obligations(s["id"])
             if not claims:
                 raise KGECError("No claim obligations")
-            ctx = g.context(s["id"], max_chars)
+            ctx = g.editing_context(s["id"], max_chars)
             proposals = provider.propose(
                 s, ctx, profile.get("profiles", {}).get(s["role"], {})
             )
             chosen = None
             for candidate in proposals[:2]:
-                checks, t = test(s["text"], candidate, claims)
+                checks, t = check_candidate(s, candidate, claims, ctx)
                 if compact(t) == compact(s["text"]):
                     continue
                 if not all(checks.values()):
@@ -86,7 +113,7 @@ def plan(
             )
     return check_plan(
         {
-            "schema": "KGEC-plan-3.1",
+            "schema": "KGEC-plan-3.2",
             "source_sha256": g.raw["source_sha256"],
             "graph_sha256": g.hash,
             "patches": patches,
@@ -111,7 +138,7 @@ def approvals_for(plan_doc, reviewer, role, ids, decision="approve"):
     return check_reviews(
         [
             {
-                "version": "KGEC-review-3.1",
+                "version": "KGEC-review-3.2",
                 "patch_hash": p["patch_hash"],
                 "span": p["span"],
                 "reviewer": reviewer,
@@ -139,14 +166,15 @@ def validate_plan(g, source, plan_doc):
             raise KGECError("Missing or duplicate patch span")
         if s.get("policy") != "EDIT_CANDIDATE" or s.get("protected", False):
             raise KGECError("Attempt to edit protected content")
+        ctx = g.editing_context(s["id"])
         if (
             p["source_sha256"] != g.raw["source_sha256"]
             or p["span_sha256"] != s["sha256"]
-            or p["context_sha256"] != g.context(s["id"])["fingerprint"]
+            or p["context_sha256"] != ctx["fingerprint"]
         ):
             raise KGECError("Stale patch dependencies")
         claims = g.obligations(s["id"])
-        checks, t = test(s["text"], p["html"], claims)
+        checks, t = check_candidate(s, p["html"], claims, ctx)
         if (
             checks != p["guards"]
             or not claims

@@ -8,6 +8,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import get_args
 
+from .research import materialize
 from .schemas import Annotations, Approval, GraphData, Relation, Suggestions, check
 from .util import KGECError, digest, fingerprint, load, now
 
@@ -69,6 +70,7 @@ class Graph:
             n["id"]: n
             for n in raw["nodes"]
             if n["type"] not in {"concept", "move", "revision"}
+            or n["id"].startswith("concept:")
         }
         if core != {n["id"]: n for n in expected["nodes"]}:
             raise KGECError("Graph differs from reviewed source blocks")
@@ -119,6 +121,12 @@ class Graph:
             ],
             key=lambda n: n["id"],
         )
+
+    def editing_context(self, s, max_chars=140000):
+        ctx = self.context(s, max_chars)
+        if any(e["type"] == "CONTRADICTS" for e in ctx["edges"]):
+            raise KGECError("Conflicting reviewed claims require independent review")
+        return ctx
 
     def context(self, s, max_chars=140000):
         if s not in self.nodes:
@@ -252,7 +260,7 @@ def review_annotations(path, draft, reviewer):
     if not draft:
         raise KGECError("No annotations selected")
     result = {
-        "version": "KGEC-annotations-3.1",
+        "version": "KGEC-annotations-3.2",
         "status": "approved",
         "source_sha256": h,
         "annotations": draft,
@@ -330,8 +338,9 @@ def build(h, items, review):
             if link["type"] not in MANDATORY or link["to"] not in byid:
                 raise KGECError("Invalid annotation evidence link")
             edges.append({"from": nid, "to": link["to"], "type": link["type"]})
+    materialize(items, annotations, nodes, edges)
     return {
-        "schema": "KGEC-3.1",
+        "schema": "KGEC-3.2",
         "review": review,
         "source_sha256": h,
         "nodes": nodes,

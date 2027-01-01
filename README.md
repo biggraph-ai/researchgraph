@@ -1,4 +1,4 @@
-# KGEC Agent 3.1
+# KGEC Agent 3.2
 **Knowledge-Graph-Grounded Editing Compiler** | Python 3.11+ | runnable reference implementation
 
 KGEC treats academic editing as source-bound patch compilation. It keeps domain concepts, claim obligations, evidence/qualification relationships and author-voice preferences separate. No detector score is used to select or generate a rewrite. The result is review-gated, not a formal guarantee of semantic equivalence.
@@ -26,9 +26,44 @@ bash examples/replay.sh
 
 The synthetic preview is not approved output. Private research fixtures and run artifacts must be kept local and out of Git.
 
-## Migrating to 3.1
+## Typed research graph
 
-- Rebuild 3.0 graphs, plans and reviews from the original source. Bare annotation mappings and unreviewed suggestions are accepted only by `review-annotations`. Ingestion without annotations leaves every block protected.
+Run `bash examples/research.sh` for an offline demonstration with synthetic measurements, an evidence quote anchored to a protected table and two proposed changes. The example tests one valid copyedit and one invalid time-unit change. The script prints the location of the graph, neighborhood, conflict report, Cytoscape.js data, plan and unapproved Markdown preview.
+
+### Local workflow
+
+```sh
+python -m kgec extract examples/research.md runs/draft.json
+# Inspect the draft. Save approved selections and any corrections as runs/checked.json.
+python -m kgec review-annotations examples/research.md runs/checked.json runs/approved.json --reviewer Author-ID
+python -m kgec ingest examples/research.md runs/typed.json --annotations runs/approved.json
+python -m kgec query examples/research.md runs/typed.json runs/measurements.json --kind quantity
+python -m kgec query examples/research.md runs/typed.json runs/neighborhood.json --start claim:b:01:01:0 --depth 2
+python -m kgec conflicts examples/research.md runs/typed.json runs/conflicts.json
+python -m kgec visualize examples/research.md runs/typed.json runs/cytoscape.json
+```
+
+All four new commands run locally. Graph readers verify the supplied source. Query traversal follows both directions for up to ten hops, preserving edge direction in the output. Use `--relation HAS_QUANTITY` to restrict traversal. The optional `--kind` filter applies after traversal. A query result is an inspection view. Planning always retrieves the full mandatory context. The visualization export contains Cytoscape.js `elements.nodes` and `elements.edges` with manuscript excerpts. Keep these files private.
+
+### What extraction recognizes
+
+`extract` proposes single-measurement English sentences such as “Sample A weighed 10 kg under dry conditions [7].” and “Method A used 10% fewer tokens than Method B under dry conditions [7].” The supported verbs, units and syntax are in [science.py](kgec/science.py). Each fact binds the subject, predicate, signed decimal string and unit to a unique complete sentence. Optional fields include condition, comparison direction, metric and comparator. Bracketed numeric citations retain their source text. Normalized keys remove spacing and standardize range dashes without inventing intermediate references.
+
+The extractor skips unsupported sentences, repeated ambiguous quotes and protected blocks. Review the entire block before approving it. Use explicit legacy claim obligations and human review for unsupported statements. To correct a bad parse, remove the fact and supply suitable literal obligations, or omit the span. Arbitrary fact values that disagree with the source parser fail validation.
+
+Add an `evidence` array to an individual claim, for example `[{"span":"b:01:03","quote":"The token counts were recorded under dry conditions."}]`. A quote must occur exactly once in the named block. Add optional `tags` to the block annotation, for example `[{"type":"limitation","quote":"Only dry conditions were tested."}]`. Supported tags cover concepts, definitions, hypotheses, experiments, limitations, author mentions, equations, tables and figures. Human review establishes whether a citation or evidence quote actually supports the claim.
+
+### Graph semantics and limits
+
+- Each source block has a paragraph representation and punctuation-based sentence anchors. Markdown headings group subsequent blocks. Table, figure and equation markers provide a basic inventory. Source offsets are zero-based Unicode character positions within a block with an exclusive end. PDF locations retain the original block box.
+- Typed claim obligations connect to subject and comparator mentions, quantities, units, conditions, citations and evidence. Identical case-sensitive entity names share a concept. The graph rebuilds these nodes and edges from reviewed inputs on load. It does not infer aliases.
+- Conflict checks compare reviewed facts with matching entities, predicate, metric, unit and condition. Opposing directions or differing values with the same baseline create a `CONTRADICTS` edge. These flags require investigation. Different experiments can legitimately disagree. Reverse comparisons use direction only because percentage baselines differ. No unit conversion or general entailment check is performed.
+- A conflict pauses editing in its connected dependency context before generation and during compilation. Resolve it through corrected evidence, annotations or a new source version and regenerate the plan. Guards compare recognized facts and ordered quantity-unit pairs at planning and compilation. Sentences containing multiple recognized measurements must remain unchanged apart from whitespace. Unsupported paraphrases can be rejected, and unsupported scientific changes can escape detection.
+- The mutation report retains the original 13 cases and adds 20 under `scientific`. These fixed fixtures do not estimate performance on real manuscripts.
+
+## Migrating to 3.2
+
+- Rebuild 3.0 and 3.1 annotation approvals, graphs, plans and reviews from the original source. Bare annotation mappings and unreviewed suggestions are accepted only by `review-annotations`. Ingestion without annotations leaves every block protected.
 - Give every output a fresh path. To extend review or preference history, supply `--previous OLD_FILE` to `review` or `learn` and write a new revision. Preserve the complete history including rejections.
 - Export the six versioned JSON Schemas with `python -m kgec.schemas runs/schemas`. Runtime checks additionally validate source bytes, offsets, relationships, approval hashes and patch dependencies.
 - Set `KGEC_MAX_SPANS` (default 1000, minimum 0), `KGEC_MAX_CHARS` (1–140000, default 140000) or `KGEC_FONT_DIR` in the environment. The plan flag `--max-spans` overrides the span default. Upload consent always requires a command flag.
@@ -81,7 +116,7 @@ Official REST API reference: https://docs.pangram.com/quickstart-rest and https:
 
 ```sh
 # Use the directory printed by examples/replay.sh, which already created both locks.
-run=runs/demo-3.1.REPLACE_ME
+run=runs/demo-3.2.REPLACE_ME
 # Only after authorization to transmit unpublished text:
 export PANGRAM_API_KEY=YOUR_KEY
 python -m kgec pangram $run/source_locked.json $run/source_detector.json --allow-pangram-upload --model default

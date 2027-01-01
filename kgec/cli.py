@@ -9,9 +9,10 @@ from pathlib import Path
 from .compiler import approvals_for, compile_document, plan, validate_plan
 from .config import Settings
 from .evaluate import blind_pairs, compare_measurements, mutations
-from .graph import Graph, ingest, review_annotations
+from .graph import Graph, ingest, review_annotations, verify_source
 from .pangram import Pangram, lock_text, review_queue
 from .providers import CompatibleChat, Replay, suggest_annotations
+from .research import conflicts, extract, query, visualization
 from .schemas import check_plan, check_reviews
 from .transactions import transaction
 from .util import KGECError, digest, load, save
@@ -64,6 +65,14 @@ def main(argv=None):
     q.add_argument("--model", default="default")
     cmd("ratings", "ratings", "summary")
     cmd("learn", "plan", "reviews", "memory").add_argument("--previous")
+    cmd("extract", "source", "suggestions")
+    q = cmd("query", "source", "graph", "report")
+    q.add_argument("--start")
+    q.add_argument("--depth", type=int, default=1)
+    q.add_argument("--kind")
+    q.add_argument("--relation")
+    cmd("conflicts", "source", "graph", "report")
+    cmd("visualize", "source", "graph", "report")
     cmd("mutations", "report")
     cmd("blind", "graph", "plan", "pairs", "key")
     cmd(
@@ -88,7 +97,19 @@ def main(argv=None):
 
 
 def execute(args, settings):
-    if args.cmd == "review-annotations":
+    if args.cmd == "extract":
+        save(args.suggestions, extract(ingest(args.source)))
+    elif args.cmd in {"query", "conflicts", "visualize"}:
+        g = Graph.read(args.graph)
+        verify_source(g, args.source)
+        if args.cmd == "query":
+            result = query(g, args.start, args.depth, args.kind, args.relation)
+        elif args.cmd == "conflicts":
+            result = {"graph_sha256": g.hash, "conflicts": conflicts(g)}
+        else:
+            result = visualization(g)
+        save(args.report, result)
+    elif args.cmd == "review-annotations":
         save(
             args.approved,
             review_annotations(args.source, load(args.draft), args.reviewer),

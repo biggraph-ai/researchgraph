@@ -42,7 +42,26 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
 
 
+class Evidence(Strict):
+    span: SpanId
+    quote: Text
+
+
+class Fact(Strict):
+    subject: Text
+    predicate: Text
+    value: Annotated[str, Field(pattern=r"^[+−-]?[0-9]+(?:[.][0-9]+)?$")]
+    unit: Text
+    condition: Text | None = None
+    direction: Literal["more", "fewer", "less", "higher", "lower"] | None = None
+    comparator: Text | None = None
+    metric: Text | None = None
+    citations: list[Text]
+
+
 class Claim(Strict):
+    fact: Fact | None = None
+    evidence: list[Evidence] = Field(default_factory=list)
     assertion: Text
     quote: Text | None = None
     must_contain: list[Text] = Field(default_factory=list)
@@ -54,7 +73,23 @@ class Link(Strict):
     to: SpanId
 
 
+class Tag(Strict):
+    type: Literal[
+        "concept",
+        "definition",
+        "limitation",
+        "hypothesis",
+        "experiment",
+        "author",
+        "equation",
+        "table",
+        "figure",
+    ]
+    quote: Text
+
+
 class Annotation(Strict):
+    tags: list[Tag] = Field(default_factory=list)
     role: Text = "unknown"
     claims: list[Claim | Text] = Field(min_length=1)
     links: list[Link] = Field(default_factory=list)
@@ -71,7 +106,7 @@ class Suggestions(Strict):
 
 
 class Approval(Strict):
-    version: Literal["KGEC-annotations-3.1"]
+    version: Literal["KGEC-annotations-3.2"]
     status: Literal["approved"]
     source_sha256: Hash
     annotations: Annotations
@@ -114,10 +149,60 @@ class Concept(Strict):
     title: Text
 
 
+class Anchor(Strict):
+    span: SpanId
+    start: int = Field(ge=0)
+    end: int = Field(gt=0)
+
+
+class Mention(Strict):
+    id: Text
+    type: Literal[
+        "section",
+        "paragraph",
+        "sentence",
+        "entity",
+        "quantity",
+        "unit",
+        "condition",
+        "evidence",
+        "definition",
+        "equation",
+        "table",
+        "figure",
+        "limitation",
+        "hypothesis",
+        "experiment",
+        "author",
+    ]
+    anchor: Anchor
+    text: Text
+
+
+class Citation(Strict):
+    id: Text
+    type: Literal["citation"]
+    anchor: Anchor
+    text: Text
+    keys: list[Text] = Field(min_length=1)
+
+
 class Edge(Strict):
     type: (
         Relation
         | Literal[
+            "DENOTES",
+            "HAS_QUANTITY",
+            "MEASURED_IN",
+            "UNDER_CONDITION",
+            "COMPARED_WITH",
+            "CITES",
+            "CONTRADICTS",
+            "SUBJECT",
+            "ANCHORED_IN",
+            "DESCRIBES",
+            "AUTHORED_BY",
+            "DERIVED_FROM",
             "EXTRACTED_FROM",
             "PART_OF",
             "PRECEDES",
@@ -134,11 +219,14 @@ class Edge(Strict):
 
 
 class GraphData(Strict):
-    version: Literal["KGEC-3.1"] = Field(alias="schema")
+    version: Literal["KGEC-3.2"] = Field(alias="schema")
     source_sha256: Hash
     review: Approval | None
     nodes: list[
-        Annotated[Document | Block | Obligation | Concept, Field(discriminator="type")]
+        Annotated[
+            Document | Block | Obligation | Concept | Mention | Citation,
+            Field(discriminator="type"),
+        ]
     ]
     edges: list[Edge]
 
@@ -182,7 +270,7 @@ class Decision(Strict):
 
 
 class Plan(Strict):
-    version: Literal["KGEC-plan-3.1"] = Field(alias="schema")
+    version: Literal["KGEC-plan-3.2"] = Field(alias="schema")
     source_sha256: Hash
     graph_sha256: Hash
     profile_sha256: Hash
@@ -192,7 +280,7 @@ class Plan(Strict):
 
 
 class Review(Strict):
-    version: Literal["KGEC-review-3.1"]
+    version: Literal["KGEC-review-3.2"]
     patch_hash: Hash
     span: SpanId
     reviewer: Text
@@ -257,6 +345,6 @@ if __name__ == "__main__":
         "reviews": list[Review],
     }.items():
         data = TypeAdapter(model).json_schema()
-        data["$id"] = f"urn:kgec:3.1:{name}"
+        data["$id"] = f"urn:kgec:3.2:{name}"
         data["$schema"] = "https://json-schema.org/draft/2020-12/schema"
-        save(Path(sys.argv[1]) / f"{name}-3.1.json", data)
+        save(Path(sys.argv[1]) / f"{name}-3.2.json", data)

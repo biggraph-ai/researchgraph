@@ -2,7 +2,7 @@
 # Run from the repository root with the project environment activated.
 set -euo pipefail
 mkdir -p runs
-run=$(mktemp -d runs/demo-3.1.XXXXXXXX)
+run=$(mktemp -d runs/demo-3.2.XXXXXXXX)
 echo "Synthetic run in $run"
 python -m kgec review-annotations examples/source.txt examples/annotations.json "$run/approved.json" --reviewer synthetic-fixture
 python -m kgec ingest examples/source.txt "$run/graph.json" --annotations "$run/approved.json"
