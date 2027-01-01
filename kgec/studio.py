@@ -107,7 +107,7 @@ class Studio:
                 self.data["rows"],
                 max_chars=self.limit,
             )
-        self.view(self.data, self.keys[0], self.writer(self.keys[0]))
+        self.view(self.data, self.keys[0], *self.reader(self.keys[0]))
 
     def path(self, n):
         return self.root / f"{n:08d}.json"
