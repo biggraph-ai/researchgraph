@@ -16,6 +16,7 @@ def register(sub):
         ("start", "Create an empty session and a private Markdown brief"),
         ("draft", "Save one author revision from a prompt or UTF-8 file"),
         ("feedback", "Compare the latest draft with the evidence and prior text"),
+        ("lock", "Lock the latest author draft locally for independent measurement"),
         ("export", "Copy any draft to a fresh UTF-8 text file"),
         ("submit", "Prepare the latest checked draft for review"),
     ):
@@ -83,6 +84,20 @@ def execute(args, settings):
         result = w.draft(session, _read(args, w, session, settings.max_chars))
         save(args.output, result)
         return f"Saved revision {len(result['revisions'])}. Run write feedback to check it."
+    if action == "lock":
+        from .external import manifest
+
+        text = w.export(session)
+        save(
+            args.output,
+            manifest(
+                [(w.p["span"] or w.p["paragraph_id"], text)],
+                "draft",
+                session["source_sha256"],
+                session["session_hash"],
+            ),
+        )
+        return "Saved a private draft lock. No text transmitted."
     if action == "export":
         atomic_write(args.output, w.export(session, args.revision))
         return "Exported unapproved draft."

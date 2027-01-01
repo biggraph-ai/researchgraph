@@ -1,6 +1,6 @@
-# KGEC 3.7 handoff
+# KGEC 3.8 handoff
 
-Phase 7 builds on 3.6 commit `c29d585`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
+Phase 8 builds on 3.7 commit `d869a0e`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
 
 ## Reproduce offline
 
@@ -19,6 +19,7 @@ bash examples/ingestion.sh
 bash examples/voice.sh
 bash examples/writing.sh
 bash examples/technical.sh
+bash examples/pangram.sh
 ```
 
 Use new filenames for subsequent runs. The replay creates its own fresh directory. CI runs the offline workflow on Python 3.11 and 3.12. Live model and Pangram APIs remain unverified. Keep uploads opt-in and classifier measurements isolated from generation and acceptance.
@@ -70,6 +71,13 @@ Use new filenames for subsequent runs. The replay creates its own fresh director
 - `compile_document` revalidates the plan and review history. Technical status covers the claim decisions. Final rendering still requires separate author approval. A preview confers no approval. Local files and self-attested labels cannot guarantee identity or history completeness.
 - `examples/technical.sh` demonstrates a blocked compile, an evidence-based resolution and a synthetic final compile. The engine operates on manuscript patches. Outline drafts still require assembly before patch review.
 
+## External evaluation
+
+- Rebuild older locks. `write lock` validates one saved session and selects only its latest paragraph. `lock --span` selects whole source blocks from a validated plan. Omitting the selector includes all nonempty blocks.
+- `external.py` binds locks, reports and comparisons. `pangram.py` handles fixed-host REST and conservative text matching. Use `external.measure` for the full consent, budget and saved-task policy. `pangram_mcp.py` is KGEC's local stdio bridge. Launch it for one lock, with no upload capability by default.
+- `pangram-check`, `pangram-import`, `pangram-brief` and `compare` are offline. The synthetic demonstration uses imported fixtures. Live use needs a key, explicit consent, the exact lock hash and sufficient credit. Never retry ambiguous submissions automatically. Retain the reservation and task receipt even on report rollback.
+- Classifier outputs are isolated from the editor and acceptance gates. No authorship claims. Keep locks, raw responses, receipts and reports private.
+
 ## Next phase
 
-Keep external measurement isolated from editing. Extend the locked-text evaluation workflow with explicit consent, provider capability checks, usage limits and auditable results. Preserve the independent author and technical gates.
+Connect reviewed paragraphs into a manuscript assembly workflow. Preserve source order, outline prerequisites, technical decisions, revision provenance and final layout checks. Keep external evaluation optional and independent.

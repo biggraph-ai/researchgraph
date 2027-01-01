@@ -32,3 +32,4 @@ jobs:
           bash examples/voice.sh
           bash examples/writing.sh
           bash examples/technical.sh
+          bash examples/pangram.sh

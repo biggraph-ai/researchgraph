@@ -6,3 +6,5 @@ __pycache__/
 private_bac/
 runs/
 *.tmp
+
+.kgec-pangram/

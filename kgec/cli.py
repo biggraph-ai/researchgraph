@@ -4,20 +4,19 @@ from __future__ import annotations
 
 import argparse
 import sys
-from pathlib import Path
 
-from . import paragraph_cli, technical_cli, voice_cli, writing_cli
+from . import external_cli, paragraph_cli, technical_cli, voice_cli, writing_cli
 from .compiler import approvals_for, compile_document, plan, validate_plan
 from .config import Settings
-from .evaluate import blind_pairs, compare_measurements, mutations
+from .evaluate import blind_pairs, mutations
+from .external import compare_reports, manifest
 from .graph import Graph, ingest, review_annotations, verify_source
 from .ingestion import bibliography
-from .pangram import Pangram, lock_text, review_queue
 from .providers import CompatibleChat, Replay, suggest_annotations
 from .research import conflicts, extract, query, visualization
 from .schemas import check_plan, check_reviews
 from .transactions import transaction
-from .util import KGECError, digest, load, save
+from .util import KGECError, fingerprint, load, save
 from .voice import build_profile, learn_preferences, rating_summary
 
 
@@ -70,9 +69,12 @@ def main(argv=None):
     q.add_argument("--report", required=True)
     q = cmd("lock", "source", "graph", "plan", "manifest")
     q.add_argument("--variant", choices=["source", "candidate"], required=True)
-    q = cmd("pangram", "manifest", "report")
-    q.add_argument("--allow-pangram-upload", action="store_true")
-    q.add_argument("--model", default="default")
+    q.add_argument(
+        "--span",
+        action="append",
+        help="Lock only selected source spans in document order",
+    )
+    external_cli.register(sub)
     cmd("ratings", "ratings", "summary")
     cmd("learn", "plan", "reviews", "memory").add_argument("--previous")
     cmd("bibliography", "source", "graph", "bib", "report")
@@ -234,41 +236,31 @@ def execute(args, settings):
         return result["status"] + " " + result["sha256"]
     elif args.cmd == "lock":
         g = Graph.read(args.graph)
-        patches = validate_plan(g, args.source, load(args.plan))
-        locked = lock_text(
-            [
-                (
-                    s["id"],
-                    patches[s["id"]]["text"]
-                    if args.variant == "candidate" and s["id"] in patches
-                    else s["text"],
-                )
-                for s in g.spans
-            ]
-        )
-        locked.update(
-            {"variant": args.variant, "source_sha256": g.raw["source_sha256"]}
-        )
-        save(args.manifest, locked)
-    elif args.cmd == "pangram":
-        if Path(args.report).exists():
-            raise KGECError(
-                "Measurement report exists; don't re-submit or overwrite locked evaluation"
+        plan_doc = load(args.plan)
+        patches = validate_plan(g, args.source, plan_doc)
+        selected = set(args.span or [])
+        spans = [
+            (
+                s["id"],
+                patches[s["id"]]["text"]
+                if args.variant == "candidate" and s["id"] in patches
+                else s["text"],
             )
-        locked = load(args.manifest)
-        if digest(locked["text"]) != locked["text_sha256"]:
-            raise KGECError("Locked input changed")
-        r = Pangram(allowed=args.allow_pangram_upload, model=args.model).analyze(
-            locked["text"]
-        )
+            for s in g.spans
+            if s["text"].strip() and (not selected or s["id"] in selected)
+        ]
+        if selected and (
+            len(selected) != len(args.span) or len(spans) != len(selected)
+        ):
+            raise KGECError("Select unique nonempty source spans")
         save(
-            args.report,
-            {
-                "measurement": r,
-                "review_queue": review_queue(r, locked),
-                "note": "External classification only; no automated rewrite or authorship inference.",
-            },
+            args.manifest,
+            manifest(
+                spans, args.variant, g.raw["source_sha256"], fingerprint(plan_doc)
+            ),
         )
+    elif args.cmd in {"pangram", "pangram-check", "pangram-import", "pangram-brief"}:
+        return external_cli.execute(args, settings)
     elif args.cmd == "ratings":
         save(args.summary, rating_summary(load(args.ratings)))
     elif args.cmd == "learn":
@@ -289,9 +281,9 @@ def execute(args, settings):
     elif args.cmd == "compare":
         save(
             args.comparison,
-            compare_measurements(
-                load(args.source_report)["measurement"],
-                load(args.candidate_report)["measurement"],
+            compare_reports(
+                load(args.source_report),
+                load(args.candidate_report),
                 load(args.source_manifest),
                 load(args.candidate_manifest),
             ),

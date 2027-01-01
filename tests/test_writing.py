@@ -211,6 +211,11 @@ class Writing(unittest.TestCase):
         self.assertIn("Evidence", brief.read_text())
         with patch("builtins.input", return_value=GOOD):
             self.assertEqual(run("draft", "s1", str(self.root / "s0")), 0)
+        self.assertEqual(run("lock", "locked", str(self.root / "s1")), 0)
+        locked = load(self.root / "locked")
+        self.assertEqual(locked["text"], GOOD)
+        self.assertEqual(locked["binding"], load(self.root / "s1")["session_hash"])
+        self.assertNotIn("alice", str(locked))
         self.assertEqual(run("feedback", "report.md", str(self.root / "s1")), 0)
         self.assertEqual(run("submit", "plan", str(self.root / "s1")), 0)
         self.assertEqual(run("submit", "plan", str(self.root / "s1")), 2)

@@ -1,7 +1,9 @@
-# KGEC Agent 3.7
+# KGEC Agent 3.8
 **Knowledge-Graph-Grounded Editing Compiler** | Python 3.11+ | runnable reference implementation
 
 KGEC treats academic editing as source-bound patch compilation. It keeps domain concepts, claim obligations, evidence/qualification relationships and author-voice preferences separate. No detector score is used to select or generate a rewrite. The result is review-gated, not a formal guarantee of semantic equivalence.
+
+See [Pangram integration and external evaluation](#pangram-integration-and-external-evaluation-in-38) for the offline walkthrough, paragraph locks, authorized REST requests and local MCP bridge.
 
 ## Quick start
 
@@ -316,21 +318,76 @@ python -m kgec learn runs/plan.json runs/reviews.json runs/author_memory.json
 
 Use real author/reviewer identities only; two distinct reviewer labels are required and do not themselves authenticate the people. Review each candidate; every selected patch must be independently approved by both roles. Explicit author preferences can be included with `plan --memory runs/author_memory.json`. Generated prose is never silently added to an author-written training corpus. For a rejected patch, remove it from the plan only through regeneration/replanning with approved inputs; never tamper with patch hashes. A dependency change invalidates the affected patch. A plain unapproved preview requires a filename containing `preview` and explicit `--preview`.
 
-## Pangram measurement and review feedback
+## Pangram integration and external evaluation in 3.8
 
-Official REST API reference: https://docs.pangram.com/quickstart-rest and https://docs.pangram.com/api-reference/introduction (checked 2027-01-01). The adapter checks the model catalog, submits an asynchronous task, polls the exact task to completion, validates fractions and offsets, and never requests a public dashboard link. No credentials are bundled. Live integration requires an API key, network access, and sufficient credits.
+Run `bash examples/pangram.sh` to exercise two locks, local response imports, paragraph mapping, matched comparison and an MCP stdio handshake. This walkthrough uses invented responses and spends no credits. Read `source.md`, `candidate.md` and `comparison.json` in the printed directory. A window overlaps two spans and one mismatched window stays unmapped.
+
+### Choose what can leave the computer
+
+Recreate pre-3.8 locks from the original inputs. Each new lock contains private text, exact offsets, a source hash and a binding to one plan or writing session. All lock and preflight commands run locally. For an author's latest saved draft, repeat the same context flags used in the session, including any outline, profile, memory and document exclusion.
 
 ```sh
-# Use the directory printed by examples/replay.sh, which already created both locks.
-run=runs/demo-3.2.REPLACE_ME
-# Only after authorization to transmit unpublished text:
-export PANGRAM_API_KEY=YOUR_KEY
-python -m kgec pangram $run/source_locked.json $run/source_detector.json --allow-pangram-upload --model default
-python -m kgec pangram $run/candidate_locked.json $run/candidate_detector.json --allow-pangram-upload --model default
-python -m kgec compare $run/source_detector.json $run/candidate_detector.json $run/source_locked.json $run/candidate_locked.json $run/comparison.json
+python -m kgec write lock paper.md runs/graph.json runs/snapshot.json runs/v2.json \
+  --author Author-ID --output runs/draft-lock.json
+python -m kgec pangram-check runs/draft-lock.json
 ```
 
-Each locked text has a hash and span offsets. Detector windows whose returned offsets cannot be verified against the submitted text are not mapped. Matched-version comparison reports classifier fractions and counts; differing texts and lengths may affect comparability. Neither a classifier classification nor a score difference establishes human authorship or fidelity. Reviewers may inspect the resulting queue against the actual author’s preferences and source evidence, then explicitly authorize edits through a fresh graph/plan cycle. The adapter never supplies detector labels or scores to the composer, rewriters, voice profiles or acceptance gates. API tasks are not blindly retried, and existing reports cannot be overwritten.
+This locks just that paragraph. It excludes prior drafts, evidence, author profiles and review notes. A draft can be measured before submission. This confers no approval. For a matched pair from an existing plan, use the same scope for both variants.
+
+```sh
+python -m kgec lock paper.md runs/graph.json runs/plan.json runs/source-lock.json --variant source --span b:01:01
+python -m kgec lock paper.md runs/graph.json runs/plan.json runs/candidate-lock.json --variant candidate --span b:01:01
+```
+
+Repeat `--span` to include more blocks. Omitting it includes **all nonempty source blocks**, including protected material. Inspect the private lock locally before authorizing a transfer. Text uses two newlines between blocks. Each lock hash covers the selection, variant, offsets and content. The hash detects changes and does not authenticate the source.
+
+### Run one authorized measurement
+
+KGEC uses Pangram's [asynchronous REST API](https://docs.pangram.com/api-reference/ai-detection). Supply `PANGRAM_API_KEY` securely through the process environment. Never put it in a command argument, lock or committed configuration. Run preflight and use the exact `lock_hash` it displays. The second command can transmit unpublished text and incur charges.
+
+```sh
+python -m kgec pangram-check runs/draft-lock.json
+python -m kgec pangram runs/draft-lock.json runs/draft-report.json \
+  --model default --allow-pangram-upload --confirm-hash EXACT_LOCK_HASH
+python -m kgec pangram-brief runs/draft-lock.json runs/draft-report.json runs/measurement.md
+```
+
+- The client checks [models](https://docs.pangram.com/api-reference/models), [inference capacity](https://docs.pangram.com/api-reference/limits) and [available balance](https://docs.pangram.com/api-reference/balance) before a new submission. It sends the locked text, selected model and `public_dashboard_link=false` to the fixed Pangram endpoint. Redirects and automatic retries are disabled.
+- Default limits are 140,000 characters (`KGEC_MAX_CHARS`), 25,000 whitespace-delimited words (`--max-words`), 180 polls (`--max-polls`) and 180 seconds of polling (`--timeout`). Both polling limits have a maximum of 600. A positive balance is required. `--min-balance-usd` can raise the pre-submission threshold. These checks provide no dollar cost guarantee or account-wide rate control. Each invocation submits at most one text.
+- Before POST, KGEC reserves the text digest in a private `.kgec-pangram/` directory beside the lock. It saves a task receipt after receiving an ID. Keep both files. On a polling interruption, repeat the authorized command with the same lock and model, a fresh output path and `--resume`. This only polls the saved task. If a reservation has no receipt, check provider activity before considering any new submission. An ambiguous failure may be billable. Duplicate prevention is local to this directory.
+- For a completed response already on disk, use `python -m kgec pangram-import LOCK RAW_JSON REPORT --task-id ID --model SELECTOR`. This verifies the response against the lock without network access. Imports are labeled separately. The original response can contain private text.
+
+### Read results independently
+
+`pangram-brief` rebuilds the report against its lock. It shows whole-text fractions and the verified windows that intersect each span. Window numbers start at zero and end offsets are exclusive. Windows may overlap or cross paragraphs. They are contextual observations, so KGEC does not derive paragraph scores by averaging them. Inspect short passages with particular caution.
+
+Pangram may normalize submitted text. If the returned text differs only by Unicode NFC or whitespace normalization, the global result is retained and **all paragraph mappings are withheld**. Other text changes fail validation. Unverified or separator-only windows remain in the unmapped list.
+
+For two completed measurements, run the following command with their original locks.
+
+```sh
+python -m kgec compare runs/source-report.json runs/candidate-report.json \
+  runs/source-lock.json runs/candidate-lock.json runs/comparison.json
+```
+
+The reports must match their locks and share a source, plan, ordered selection, origin, selector and returned model version. Imports cannot be paired with live reports. Numeric differences express classifier outputs only. They establish neither authorship nor technical accuracy. No score feeds generation, candidate selection, author memory, technical review or compilation.
+
+### Local MCP bridge
+
+KGEC provides its own stdio server over the same REST adapter. Configure a trusted MCP client to run the installed `kgec-pangram-mcp` executable with absolute manifest and report paths as arguments. For example, this configuration exposes offline preflight only.
+
+```json
+{
+  "mcpServers": {
+    "kgec-pangram": {
+      "command": "/absolute/path/to/.venv/bin/kgec-pangram-mcp",
+      "args": ["/private/draft-lock.json", "/private/draft-report.json"]
+    }
+  }
+}
+```
+
+The zero-argument `pangram_preflight` tool returns size, variant and hash. To authorize one specific lock, launch a new server with `--allow-pangram-upload --confirm-hash EXACT_LOCK_HASH` appended as separate arguments and the API key in its environment. This exposes `pangram_measure` to the connected client for the configured lock. The client cannot supply new text, paths, selectors or credentials. Only a completion summary returns through MCP. Open the saved report locally. Stop the server after use. The same budget and resume flags apply.
 
 ## Measured author voice and fidelity
 

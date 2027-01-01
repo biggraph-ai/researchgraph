@@ -545,9 +545,12 @@ def check_reviews(rows):
 if __name__ == "__main__":
     import sys
 
+    from .external_models import ExternalReport, Lock
     from .voice_models import Preference, Profile, Rules, Sample
 
     for name, model in {
+        "lock": Lock,
+        "external": ExternalReport,
         "writing": WritingSession,
         "outline-draft": OutlineDraft,
         "corpus": list[Sample],
@@ -566,6 +569,8 @@ if __name__ == "__main__":
     }.items():
         data = TypeAdapter(model).json_schema()
         version = {
+            "lock": "3.8",
+            "external": "3.8",
             "reviews": "3.7",
             "technical": "3.7",
             "writing": "3.6",
