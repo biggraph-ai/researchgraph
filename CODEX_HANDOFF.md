@@ -1,6 +1,6 @@
-# KGEC 3.5 handoff
+# KGEC 3.6 handoff
 
-Phase 5 builds on 3.4 commit `0859999`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
+Phase 6 builds on 3.5 commit `98fd683`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
 
 ## Reproduce offline
 
@@ -17,6 +17,7 @@ bash examples/research.sh
 bash examples/paragraphs.sh
 bash examples/ingestion.sh
 bash examples/voice.sh
+bash examples/writing.sh
 ```
 
 Use new filenames for subsequent runs. The replay creates its own fresh directory. CI runs the offline workflow on Python 3.11 and 3.12. Live model and Pangram APIs remain unverified. Keep uploads opt-in and classifier measurements isolated from generation and acceptance.
@@ -54,6 +55,13 @@ Use new filenames for subsequent runs. The replay creates its own fresh director
 - Keep training, evaluation and external measurements separate. Only verified and consented training passages can appear in a brief. Model sharing requires both upload flags and per-example permission. Terms and explicit preferences accompany opted-in voice requests.
 - Briefs can contain private examples. Store them separately from graph snapshots. Forgetting produces a revision, while confirmed deletion removes a single profile file. See README.md for cleanup boundaries.
 
+## Author-led writing
+
+- `writing.py` validates paragraph and profile dependencies, links revision hashes, renders feedback and submits one exact author draft. `writing_cli.py` supports prompt and file input, export and fresh transactional outputs. Run `python -m kgec write --help`.
+- The 3.6 session holds all local revisions. The 3.2 plan accepts an optional writing reference inside each patch hash. Approval and compilation check the author label. The independent technical approval is still required. Hashes are unsigned, and an earlier file can be used to fork a session.
+- An outline draft carries direct claim IDs and a revision reference. It has no target span and cannot be compiled. Numeric and literal checks leave coverage and scientific interpretation to reviewers.
+- Keep writing local. No provider or classifier participates. See examples/writing.sh for the failed submission, corrected revision and unapproved preview.
+
 ## Next phase
 
-Build an author-led writing session around each validated ParaSubgraph. Preserve authored drafts and revision history, show evidence and optional guidance, and revalidate dependencies before review. Keep both patch approvals mandatory and classifier measurements separate.
+Extend independent technical review with evidence-linked findings, explicit uncertainty, reviewer identity and resolution history. Preserve exact patch binding, both approval gates and the separate external measurement channel.

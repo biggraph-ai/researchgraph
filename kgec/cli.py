@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import paragraph_cli, voice_cli
+from . import paragraph_cli, voice_cli, writing_cli
 from .compiler import approvals_for, compile_document, plan, validate_plan
 from .config import Settings
 from .evaluate import blind_pairs, compare_measurements, mutations
@@ -29,6 +29,7 @@ def main(argv=None):
 
     paragraph_cli.register(sub)
     voice_cli.register(sub)
+    writing_cli.register(sub)
 
     def cmd(n, *args):
         q = sub.add_parser(n)
@@ -106,6 +107,8 @@ def main(argv=None):
 
 
 def execute(args, settings):
+    if hasattr(args, "writing_action"):
+        return writing_cli.execute(args, settings)
     if hasattr(args, "voice_action"):
         return voice_cli.execute(args, settings)
     if hasattr(args, "paragraph_action"):

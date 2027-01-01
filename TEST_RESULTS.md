@@ -1,4 +1,4 @@
-# KGEC 3.5 offline verification
+# KGEC 3.6 offline verification
 
 A fresh locked CPython 3.12.14 environment with Nimbus Roman fonts ran the following checks.
 
@@ -9,14 +9,19 @@ A fresh locked CPython 3.12.14 environment with Nimbus Roman fonts ran the follo
 | Phase 3 suite | 117 passed, zero failures or skips |
 | Phase 4 suite | 137 passed, zero failures or skips |
 | Phase 5 suite | 156 passed, zero failures or skips |
+| Phase 6 suite | 174 passed, zero failures or skips |
 | Original literal benchmark | 13/13 expected decisions |
 | Scientific benchmark | 20/20 expected decisions, four valid and sixteen corrupted |
 | Existing replay | Preview digest, separate blind key and both measurement locks verified |
 | Typed research example | 34 nodes, 45 edges, one pending patch, one rejected unit change |
 | Synthetic PDF preview | One edited block, zero outside-region pixel differences |
-| Schema export | Four 3.2, one 3.3, three 3.4 and four 3.5 schemas |
+| Schema export | Four 3.2, one 3.3, three 3.4, four 3.5 and two 3.6 schemas |
 
-All five offline examples passed. The synthetic voice replay checked a personalized brief, separate preference memory, held-out evaluation, terminology suggestions and reference changes after forgetting a document. The 19 Phase 5 tests cover author isolation, explicit consent, split leakage, balanced documents, retrieval, feature comparisons, feedback rejection, profile integrity, guarded deletion and minimized provider payloads.
+All six offline examples passed. The writing replay saved a draft with a changed percentage and citation, blocked its submission, exported that revision and submitted the corrected text. The unapproved Markdown preview matched the expected document exactly. The README commands also passed with synthetic input supplied to the interactive prompt.
+
+The 18 Phase 6 tests cover manuscript and outline workflows, incorrect scientific bindings, feedback, voice scope, tampering, stale contexts, private history, exact author and technical approvals, revision export and CLI output protection. The suite ran locally under CPython 3.12.14.
+
+The synthetic voice replay checked a personalized brief, separate preference memory, held-out evaluation, terminology suggestions and reference changes after forgetting a document. The 19 Phase 5 tests cover author isolation, explicit consent, split leakage, balanced documents, retrieval, feature comparisons, feedback rejection, profile integrity, guarded deletion and minimized provider payloads.
 
 The 20 ingestion tests cover protected LaTeX syntax, CRLF offsets, malformed input, label resolution, disclosure sections, bibliography matching, Markdown tables and citations, Word package preservation, two-column PDF reading order and edits, format-bound approvals and source-linked writing briefs.
 

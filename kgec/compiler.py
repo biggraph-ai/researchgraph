@@ -52,6 +52,8 @@ def plan(
     *,
     allow_voice_upload=False,
     exclude_document=None,
+    target_span=None,
+    writing=None,
 ):
     verify_source(g, source)
     profile = {} if profile is None else profile
@@ -61,7 +63,12 @@ def plan(
         raise KGECError("Invalid compiler budget")
     decisions = []
     patches = []
-    for s in g.eligible[:max_spans]:
+    spans = g.eligible
+    if target_span is not None:
+        spans = [s for s in spans if s["id"] == target_span]
+        if not spans:
+            raise KGECError("Ineligible writing target")
+    for s in spans[:max_spans]:
         try:
             claims = g.obligations(s["id"])
             if not claims:
@@ -116,6 +123,9 @@ def plan(
                     "obligations": [c["id"] for c in claims],
                     "voice_measure": measure(s["text"], t, s["role"], profile),
                 }
+                if writing:
+                    p["writing"] = writing
+                    p["voice_measure"]["author_id"] = writing["author_id"]
                 p["patch_hash"] = fingerprint(p)
                 chosen = p
                 break
@@ -158,6 +168,13 @@ def approvals_for(plan_doc, reviewer, role, ids, decision="approve"):
     selected = set(ids)
     if not selected.issubset({p["span"] for p in plan_doc["patches"]}):
         raise KGECError("Unknown patch in review")
+    if role == "author" and any(
+        p["span"] in selected
+        and p.get("writing")
+        and p["writing"]["author_id"] != reviewer
+        for p in plan_doc["patches"]
+    ):
+        raise KGECError("Author review must match the writing session")
     return check_reviews(
         [
             {
@@ -237,6 +254,7 @@ def compile_document(
                 a["reviewer"].strip().casefold()
                 for a in records
                 if a.get("role") == "author"
+                and (not p.get("writing") or a["reviewer"] == p["writing"]["author_id"])
                 and a.get("decision") == "approve"
                 and a.get("reviewer")
             }

@@ -13,7 +13,7 @@ from pydantic import (
     ValidationError,
 )
 
-from .util import KGECError, fingerprint, save
+from .util import KGECError, digest, fingerprint, save
 
 Hash = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Text = Annotated[str, Field(pattern=r"\S")]
@@ -346,7 +346,48 @@ class Voice(Strict):
     interpretation: Text
 
 
+class Revision(Strict):
+    number: int = Field(ge=1)
+    previous_hash: Hash
+    text: Text
+    created: Time
+    revision_hash: Hash
+
+
+class WritingSession(Strict):
+    version: Literal["KGEC-writing-3.6"] = Field(alias="schema")
+    session_id: Hash
+    author_id: Text
+    paragraph_id: Text
+    paragraph_hash: Hash
+    source_sha256: Hash
+    profile_hash: Hash | None
+    exclude_document: Text | None
+    revisions: list[Revision]
+    session_hash: Hash
+
+
+class WritingReference(Strict):
+    author_id: Text
+    paragraph_hash: Hash
+    session_hash: Hash
+    revision_hash: Hash
+    number: int = Field(ge=1)
+    text_sha256: Hash
+
+
+class OutlineDraft(Strict):
+    version: Literal["KGEC-outline-draft-3.6"] = Field(alias="schema")
+    status: Literal["PENDING_REVIEW"]
+    paragraph_id: Text
+    source_sha256: Hash
+    writing: WritingReference
+    claims: list[Text] = Field(min_length=1)
+    text: Text
+
+
 class Patch(Strict):
+    writing: WritingReference | None = None
     span: SpanId
     source_sha256: Hash
     span_sha256: Hash
@@ -405,6 +446,12 @@ def check_plan(data):
     check(Plan, data)
     expected = []
     for p in data["patches"]:
+        origin = p.get("writing")
+        if origin and (
+            origin["text_sha256"] != digest(p["text"])
+            or p["voice_measure"].get("author_id") != origin["author_id"]
+        ):
+            raise KGECError("Writing provenance mismatch")
         voice = p["voice_measure"]
         if (
             voice.get("profile_hash")
@@ -445,6 +492,8 @@ if __name__ == "__main__":
     from .voice_models import Preference, Profile, Rules, Sample
 
     for name, model in {
+        "writing": WritingSession,
+        "outline-draft": OutlineDraft,
         "corpus": list[Sample],
         "terminology": Rules,
         "profile": Profile,
@@ -460,6 +509,8 @@ if __name__ == "__main__":
     }.items():
         data = TypeAdapter(model).json_schema()
         version = {
+            "writing": "3.6",
+            "outline-draft": "3.6",
             "corpus": "3.5",
             "profile": "3.5",
             "memory": "3.5",

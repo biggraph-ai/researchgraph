@@ -1,4 +1,4 @@
-# KGEC Agent 3.5
+# KGEC Agent 3.6
 **Knowledge-Graph-Grounded Editing Compiler** | Python 3.11+ | runnable reference implementation
 
 KGEC treats academic editing as source-bound patch compilation. It keeps domain concepts, claim obligations, evidence/qualification relationships and author-voice preferences separate. No detector score is used to select or generate a rewrite. The result is review-gated, not a formal guarantee of semantic equivalence.
@@ -15,6 +15,39 @@ python -m kgec --help
 ```
 
 PDF compilation uses PyMuPDF, NumPy and Nimbus Roman fonts. On Debian/Ubuntu install `fonts-urw-base35`; elsewhere set `KGEC_FONT_DIR` to a folder containing the NimbusRoman Regular, Bold and Italic OTFs. Review PDF layout and fonts before approval. Reserve a new output filename for each compilation.
+
+## Author-led writing in 3.6
+
+Run `bash examples/writing.sh` for a local walkthrough. Open `brief.md`, `feedback.md`, `revised.md` and `preview.md` in the printed directory. A synthetic first draft changes 10% to 11% and citation [7] to [8]. KGEC saves it, explains both discrepancies and blocks submission. The second draft restores the measurements and moves the condition to the beginning. Only the corrected text enters the pending plan.
+
+### Try the interactive prompt
+
+Set `run` to the directory printed by that walkthrough. The following Bash commands start a separate session on the same fixture. For your own writing, substitute a reviewed source, graph, ParaSubgraph snapshot and author ID. Omit the profile flag for a session without voice guidance.
+
+```bash
+context=(examples/paragraphs.md "$run/graph.json" "$run/snapshot.json"
+         --author synthetic-author --profile "$run/profile.json")
+python -m kgec write start "${context[@]}" --brief "$run/my-brief.md" --output "$run/my-start.json"
+python -m kgec write draft "${context[@]}" "$run/my-start.json" --output "$run/my-v1.json"
+python -m kgec write feedback "${context[@]}" "$run/my-v1.json" --output "$run/my-feedback.md"
+```
+
+The prompt displays the objective, neighbors, claims, evidence, citations, optional examples and latest draft. Type one paragraph on one line and press Enter. The author supplies every word. To continue in an editor, export a draft and write your revision in a separate UTF-8 file.
+
+```bash
+python -m kgec write export "${context[@]}" "$run/my-v1.json" --revision 1 --output "$run/first-draft.txt"
+# Save your edited paragraph in "$run/revision.txt" before continuing.
+python -m kgec write draft "${context[@]}" "$run/my-v1.json" --text "$run/revision.txt" --output "$run/my-v2.json"
+python -m kgec write feedback "${context[@]}" "$run/my-v2.json" --output "$run/my-revised.md"
+python -m kgec write submit "${context[@]}" "$run/my-v2.json" --output "$run/my-plan.json"
+```
+
+- **Drafts.** Each output session contains the full history with timestamps and linked hashes. One optional final file newline is removed. Leading or trailing spaces, multiple lines, empty drafts and consecutive duplicates are rejected. Use fresh output names. Export defaults to the latest revision and can recover unfinished work. Use the latest session as input when restoring earlier text as a new revision.
+- **Context.** Repeat any `--profile`, `--memory`, `--exclude-document` and `--outline` options consistently. Every operation rechecks the current source, snapshot, dependencies, author and effective profile. After a context change, inspect the new brief and start a fresh session. Existing session files retain your prose. Hashes detect inconsistencies but provide no authentication or global record of the latest file.
+- **Feedback.** The Markdown report compares revisions, flags failed checks against the original evidence and includes the brief. Style observations and terminology are optional. Submission reruns checks even if feedback was skipped. Human reviewers must assess claim coverage, meaning and unsupported additions.
+- **Manuscript submission.** A changed, checked paragraph becomes a single pending patch with its revision, author and session hashes. Follow the review and compilation steps below with the session author ID and a separate technical reviewer. Saving, exporting and submitting grant no approvals. Previous drafts stay out of the plan.
+- **Outline submission.** Use a snapshot built from a reviewed outline and pass the current outline each time. KGEC checks the draft against direct claim excerpts in order. Prerequisites remain context. Reordering or paraphrasing can trigger conservative checks. The output is a pending outline draft for human review. Insertion into a manuscript is a later assembly step.
+- **Privacy.** These commands run locally without model or classifier calls. Session files, exported text, terminal output and reports can contain private writing. Keep them out of Git. Reviewer and author labels are self-attested.
 
 ## Author voice and preferences in 3.5
 
