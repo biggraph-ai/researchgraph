@@ -5,9 +5,9 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from copy import deepcopy
-from pathlib import Path
 from typing import get_args
 
+from .ingestion import binding, source_spans
 from .research import materialize
 from .schemas import Annotations, Approval, GraphData, Relation, Suggestions, check
 from .util import KGECError, digest, fingerprint, load, now
@@ -42,13 +42,32 @@ class Graph:
         if not blocks:
             raise KGECError("Empty block inventory")
         items = []
-        is_pdf = "bbox" in blocks[0]
+        fmt = blocks[0]["format"]
         last_end = 0
         for index, n in enumerate(blocks):
             if n["id"] != f"b:{n['page']:02d}:{n['block']:02d}":
                 raise KGECError("Block identifier mismatch")
             fields = ["id", "page", "block", "text"]
-            if is_pdf:
+            fields.extend(
+                k
+                for k in (
+                    "kind",
+                    "format",
+                    "native",
+                    "level",
+                    "column",
+                    "marks",
+                    "keys",
+                    "fields",
+                )
+                if k in n
+            )
+            if n["format"] != fmt:
+                raise KGECError("Mixed source formats")
+            if fmt == "docx":
+                if n.get("native") is None or n["block"] != index or n["page"] != 1:
+                    raise KGECError("Invalid DOCX anchor")
+            elif fmt == "pdf":
                 if not n.get("bbox"):
                     raise KGECError("Missing PDF rectangle")
                 x, y, u, v = n["bbox"]
@@ -170,46 +189,6 @@ class Graph:
         return ctx
 
 
-def source_spans(path):
-    p = Path(path)
-    data = p.read_bytes()
-    h = digest(data)
-    items = []
-    if p.suffix.lower() == ".pdf":
-        import fitz
-
-        with fitz.open(stream=data, filetype="pdf") as doc:
-            for page in doc:
-                for j, b in enumerate(page.get_text("blocks")):
-                    if b[6] != 0:
-                        continue
-                    items.append(
-                        {
-                            "id": f"b:{page.number + 1:02d}:{j:02d}",
-                            "page": page.number + 1,
-                            "block": j,
-                            "bbox": list(b[:4]),
-                            "text": b[4],
-                        }
-                    )
-    elif p.suffix.lower() in {".txt", ".md"}:
-        t = data.decode("utf-8")
-        for j, m in enumerate(re.finditer(r"\S[\s\S]*?(?=\n\s*\n|\Z)", t)):
-            items.append(
-                {
-                    "id": f"b:01:{j:02d}",
-                    "page": 1,
-                    "block": j,
-                    "start": m.start(),
-                    "end": m.end(),
-                    "text": m.group(),
-                }
-            )
-    else:
-        raise KGECError("Only PDF, UTF-8 TXT and Markdown are supported")
-    return h, items
-
-
 def verify_source(g, path):
     if fingerprint(g.raw) != g.hash or g.nodes != {n["id"]: n for n in g.raw["nodes"]}:
         raise KGECError("Graph changed in memory")
@@ -227,11 +206,11 @@ def verify_source(g, path):
         raise KGECError("Source block inventory mismatch")
     for n in g.spans:
         a = actual[n["id"]]
-        if (
-            a["text"] != n["text"]
-            or a.get("bbox") != n.get("bbox")
-            or any(a.get(k) != n.get(k) for k in ("start", "end", "page", "block"))
-        ):
+        if a != {
+            k: v
+            for k, v in n.items()
+            if k not in {"sha256", "type", "role", "policy", "protected"}
+        }:
             raise KGECError("Source span mismatch: " + n["id"])
     return actual
 
@@ -255,7 +234,7 @@ def ingest(path, annotations=None):
 
 
 def review_annotations(path, draft, reviewer):
-    h = digest(Path(path).read_bytes())
+    h, items = source_spans(path)
     if isinstance(draft, dict) and "status" in draft:
         check(Suggestions, draft)
         if draft["source_sha256"] != h:
@@ -265,7 +244,8 @@ def review_annotations(path, draft, reviewer):
     if not draft:
         raise KGECError("No annotations selected")
     result = {
-        "version": "KGEC-annotations-3.2",
+        "version": "KGEC-annotations-3.4",
+        "inventory_sha256": binding(items),
         "status": "approved",
         "source_sha256": h,
         "annotations": draft,
@@ -283,6 +263,7 @@ def build(h, items, review):
         check(Approval, review)
         if (
             review["source_sha256"] != h
+            or review["inventory_sha256"] != binding(items)
             or fingerprint({k: v for k, v in review.items() if k != "review_hash"})
             != review["review_hash"]
         ):
@@ -302,7 +283,7 @@ def build(h, items, review):
         text = i["text"]
         if re.match(r"(?i)^references\s*$", text.strip()):
             refs = True
-        formal = refs or is_formal(text)
+        formal = refs or i["kind"] != "prose" or is_formal(text)
         a = annotations.get(nid, {})
         if a and formal:
             raise KGECError("Cannot annotate structurally protected span: " + nid)
@@ -345,7 +326,7 @@ def build(h, items, review):
             edges.append({"from": nid, "to": link["to"], "type": link["type"]})
     materialize(items, annotations, nodes, edges)
     return {
-        "schema": "KGEC-3.2",
+        "schema": "KGEC-3.4",
         "review": review,
         "source_sha256": h,
         "nodes": nodes,

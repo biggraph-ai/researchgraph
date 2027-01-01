@@ -1,6 +1,6 @@
-# KGEC 3.3 handoff
+# KGEC 3.4 handoff
 
-Phase 3 builds on 3.2 commit `6cabbeb`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
+Phase 4 builds on 3.3 commit `7570dc5`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
 
 ## Reproduce offline
 
@@ -15,6 +15,7 @@ python -m kgec.schemas runs/schemas
 bash examples/replay.sh
 bash examples/research.sh
 bash examples/paragraphs.sh
+bash examples/ingestion.sh
 ```
 
 Use new filenames for subsequent runs. The replay creates its own fresh directory. CI runs the offline workflow on Python 3.11 and 3.12. Live model and Pangram APIs remain unverified. Keep uploads opt-in and classifier measurements isolated from generation and acceptance.
@@ -22,7 +23,7 @@ Use new filenames for subsequent runs. The replay creates its own fresh director
 ## Integrity boundaries
 
 - `schemas.py` defines strict Pydantic contracts and exports JSON Schema. `config.py` validates local limits. The CLI uses `transactions.py` for exclusive publication. Register any new command's outputs there.
-- `review-annotations` records explicit source-bound approval of a checked mapping or corrected suggestion envelope. Rebuild 3.0 and 3.1 artifacts. Graph construction checks reviewed claims, policies, relationships and structural metadata. Source verification re-extracts the manuscript before planning and compilation.
+- `review-annotations` records explicit source-bound approval of a checked mapping or corrected suggestion envelope. Rebuild pre-3.4 artifacts after checking all source anchors. Graph construction checks reviewed claims, policies, relationships and structural metadata. Source verification re-extracts the manuscript before planning and compilation.
 - Context includes the full connected dependency set, excluding document membership and reading order from traversal. A patch depends on this context. Disconnected graph changes can preserve approvals.
 - Review and feedback history use new files with `--previous`. Preserve all past rejections. Reviewer labels remain self-attested. Local file hashes cannot authenticate a reviewer or prevent omission of history.
 - The compiler renders verified bytes. CLI publication links the report before the document, with rollback on handled errors. Hard links are required. Crash recovery and durable multi-file transactions remain open.
@@ -36,10 +37,16 @@ Use new filenames for subsequent runs. The replay creates its own fresh director
 ## Paragraph subgraphs
 
 - `kgec/subgraphs.py` builds deterministic manuscript or outline snapshots. `Graph.closure` is shared with the compiler. Preserve complete evidence closure, protected source policies and context limits. `kgec/paragraph_cli.py` registers build, inspect, validate, impact and brief.
-- Reuse 3.2 graphs. The new 3.3 contracts are exported alongside the six unchanged contracts. Manual objectives and preferences are local inputs. Outlines reference reviewed claim IDs from one source. They supply no new scientific facts.
+- Use 3.4 graphs and paragraph snapshots. The 3.3 outline schema remains supported after checking claim IDs. Manual objectives and preferences are local inputs. Outlines reference reviewed claim IDs from one source. They supply no new scientific facts.
 - Inspect checks local hashes only. Revalidate against the current inputs before use. Impact detects stale dependencies on demand. Store revisions separately. Missing claim-level evidence and connected conflicts prevent writing briefs. Readiness grants no patch approval.
 - See README.md for runnable commands and examples/paragraphs.sh for a two-revision synthetic workflow. Keep author drafts and evidence local.
 
+## Document ingestion
+
+- `kgec/ingestion/` implements TXT, Markdown, LaTeX, BibTeX, DOCX and PDF adapters. The same inventory drives approval binding, graph reconstruction, source verification and output checks. Keep structure metadata in the block schema and graph fingerprint.
+- LaTeX is parsed offline. Do not execute untrusted manuscripts or follow include commands. Mixed syntax paragraphs and unknown environments stay protected. The separate bibliography command accepts an explicit BibTeX path.
+- Word edits are limited to simple text runs. Column detection is heuristic. PDF replacement uses Nimbus Roman and can fail conservatively. See README.md for limitations and TEST_RESULTS.md for observed checks.
+
 ## Next phase
 
-Extend document ingestion and structure extraction. Preserve block and paragraph provenance across parsing, especially around TeX syntax, equations, tables and multi-column PDFs. Current paragraph anchors follow extracted blocks. New parser versions must invalidate affected snapshots or migrate them with explicit checks. Later work includes personalized writing sessions, independent review, authenticated identities and controlled multi-author studies.
+Build consented, author-specific voice profiles and scoped preference memory. Separate verified and provisional samples, maintain whole-document splits, and keep external measurements isolated. Preserve the author and technical approval gates. Later phases cover writing sessions, independent technical review, provider integrations and manuscript assembly.

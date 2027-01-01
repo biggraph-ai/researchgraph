@@ -1,0 +1,40 @@
+\documentclass{article}
+\usepackage{amsthm}
+\title{Timing a pilot trial}
+\author{Synthetic fixture}
+\date{}
+\begin{document}
+\maketitle
+\section{Results}
+\subsection{Duration}
+Trial A lasted 20 ms under dry conditions. Further details follow.
+
+Table~\ref{tab:duration} records the interval. The accompanying synthetic log is cited as \cite{fixture}.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{ll}
+Trial & Time \\
+A & 20 ms
+\end{tabular}
+\caption{Elapsed time under dry conditions.}
+\label{tab:duration}
+\end{table}
+
+\begin{equation}
+  t = t_{\mathrm{end}} - t_{\mathrm{start}}
+  \label{eq:duration}
+\end{equation}
+\begin{proof}
+Subtracting the starting time from the ending time gives the elapsed interval.
+\end{proof}
+\begin{figure}[h]
+\centering
+\rule{2cm}{2pt}
+\caption{Illustrative timing interval.}
+\label{fig:interval}
+\end{figure}
+Equation~\ref{eq:duration} defines the interval shown in Figure~\ref{fig:interval}.
+\bibliographystyle{plain}
+\bibliography{fixture}
+\end{document}

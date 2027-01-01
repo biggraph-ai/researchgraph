@@ -106,7 +106,8 @@ class Suggestions(Strict):
 
 
 class Approval(Strict):
-    version: Literal["KGEC-annotations-3.2"]
+    inventory_sha256: Hash
+    version: Literal["KGEC-annotations-3.4"]
     status: Literal["approved"]
     source_sha256: Hash
     annotations: Annotations
@@ -121,7 +122,42 @@ class Document(Strict):
     sha256: Hash
 
 
+class Mark(Strict):
+    kind: Literal[
+        "citation",
+        "reference",
+        "caption",
+        "label",
+        "bibliography",
+        "bibliography_entry",
+        "equation",
+    ]
+    start: int = Field(ge=0)
+    end: int = Field(gt=0)
+    keys: list[Text] = Field(default_factory=list)
+
+
 class Block(Strict):
+    fields: dict[Text, str] = Field(default_factory=dict)
+    format: Literal["tex", "bib", "pdf", "docx", "md", "txt"]
+    kind: Literal[
+        "prose",
+        "protected",
+        "section",
+        "table",
+        "figure",
+        "caption",
+        "proof",
+        "equation",
+        "bibliography",
+        "bibliography_entry",
+        "code",
+    ]
+    native: int | None = Field(default=None, ge=0)
+    column: Literal[0, 1, 2] | None = None
+    level: int | None = Field(default=None, ge=1)
+    marks: list[Mark] = Field(default_factory=list)
+    keys: list[Text] = Field(default_factory=list)
     id: SpanId
     type: Literal["source_block"]
     page: int = Field(ge=1)
@@ -156,8 +192,17 @@ class Anchor(Strict):
 
 
 class Mention(Strict):
+    fields: dict[Text, str] = Field(default_factory=dict)
     id: Text
+    keys: list[Text] = Field(default_factory=list)
     type: Literal[
+        "caption",
+        "label",
+        "proof",
+        "reference",
+        "bibliography_entry",
+        "bibliography",
+        "code",
         "section",
         "paragraph",
         "sentence",
@@ -191,6 +236,9 @@ class Edge(Strict):
     type: (
         Relation
         | Literal[
+            "CAPTION_OF",
+            "REFERS_TO",
+            "LABELS",
             "DENOTES",
             "HAS_QUANTITY",
             "MEASURED_IN",
@@ -225,7 +273,7 @@ GraphNode = Annotated[
 
 
 class GraphData(Strict):
-    version: Literal["KGEC-3.2"] = Field(alias="schema")
+    version: Literal["KGEC-3.4"] = Field(alias="schema")
     source_sha256: Hash
     review: Approval | None
     nodes: list[GraphNode]
@@ -255,7 +303,7 @@ class Neighbor(Strict):
 
 
 class ParaSubgraph(Strict):
-    version: Literal["KGEC-paragraph-3.3"] = Field(alias="schema")
+    version: Literal["KGEC-paragraph-3.4"] = Field(alias="schema")
     mode: Literal["manuscript", "outline"]
     source_sha256: Hash
     paragraph_id: Text
@@ -397,7 +445,12 @@ if __name__ == "__main__":
         "paragraph": ParaSubgraph,
     }.items():
         data = TypeAdapter(model).json_schema()
-        version = "3.3" if name in {"outline", "paragraph"} else "3.2"
+        version = {
+            "outline": "3.3",
+            "paragraph": "3.4",
+            "approval": "3.4",
+            "graph": "3.4",
+        }.get(name, "3.2")
         data["$id"] = f"urn:kgec:{version}:{name}"
         data["$schema"] = "https://json-schema.org/draft/2020-12/schema"
         save(Path(sys.argv[1]) / f"{name}-{version}.json", data)

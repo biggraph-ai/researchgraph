@@ -11,6 +11,7 @@ from .compiler import approvals_for, compile_document, plan, validate_plan
 from .config import Settings
 from .evaluate import blind_pairs, compare_measurements, mutations
 from .graph import Graph, ingest, review_annotations, verify_source
+from .ingestion import bibliography
 from .pangram import Pangram, lock_text, review_queue
 from .providers import CompatibleChat, Replay, suggest_annotations
 from .research import conflicts, extract, query, visualization
@@ -68,6 +69,7 @@ def main(argv=None):
     q.add_argument("--model", default="default")
     cmd("ratings", "ratings", "summary")
     cmd("learn", "plan", "reviews", "memory").add_argument("--previous")
+    cmd("bibliography", "source", "graph", "bib", "report")
     cmd("extract", "source", "suggestions")
     q = cmd("query", "source", "graph", "report")
     q.add_argument("--start")
@@ -102,7 +104,11 @@ def main(argv=None):
 def execute(args, settings):
     if hasattr(args, "paragraph_action"):
         return paragraph_cli.execute(args, settings)
-    if args.cmd == "extract":
+    if args.cmd == "bibliography":
+        g = Graph.read(args.graph)
+        verify_source(g, args.source)
+        save(args.report, bibliography(g, args.bib))
+    elif args.cmd == "extract":
         save(args.suggestions, extract(ingest(args.source)))
     elif args.cmd in {"query", "conflicts", "visualize"}:
         g = Graph.read(args.graph)

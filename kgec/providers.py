@@ -57,7 +57,7 @@ def suggest_annotations(provider,graph,span_ids,max_spans=20):
     proposed={}
     for sid in span_ids:
         s=all_spans.get(sid)
-        if not s or is_formal(s["text"]):raise KGECError("Cannot suggest annotations for missing/formal span")
+        if not s or s["kind"]!="prose" or is_formal(s["text"]):raise KGECError("Cannot suggest annotations for missing/formal span")
         # Bounded neighborhood of nearby reading-order spans; only known source IDs may be linked.
         idx=list(all_spans).index(sid)
         neighbor_ids=list(all_spans)[max(0,idx-4):idx+5]

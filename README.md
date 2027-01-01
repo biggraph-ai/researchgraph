@@ -1,4 +1,4 @@
-# KGEC Agent 3.3
+# KGEC Agent 3.4
 **Knowledge-Graph-Grounded Editing Compiler** | Python 3.11+ | runnable reference implementation
 
 KGEC treats academic editing as source-bound patch compilation. It keeps domain concepts, claim obligations, evidence/qualification relationships and author-voice preferences separate. No detector score is used to select or generate a rewrite. The result is review-gated, not a formal guarantee of semantic equivalence.
@@ -14,7 +14,36 @@ python -m unittest discover -s tests -v
 python -m kgec --help
 ```
 
-PDF compilation uses PyMuPDF, NumPy and Nimbus Roman fonts. On Debian/Ubuntu install `fonts-urw-base35`; elsewhere set `KGEC_FONT_DIR` to a folder containing the NimbusRoman Regular, Bold and Italic OTFs. Source PDF geometry and fonts are checked conservatively; complex layouts may abstain or halt. PDF selection requires a text layer, not scanned images. TXT and Markdown compilation are also supported. Reserve a new output filename for each compilation.
+PDF compilation uses PyMuPDF, NumPy and Nimbus Roman fonts. On Debian/Ubuntu install `fonts-urw-base35`; elsewhere set `KGEC_FONT_DIR` to a folder containing the NimbusRoman Regular, Bold and Italic OTFs. Review PDF layout and fonts before approval. Reserve a new output filename for each compilation.
+
+## Document ingestion and LaTeX
+
+Run `bash examples/ingestion.sh` to process [a synthetic paper](examples/paper.tex) and [its BibTeX file](examples/fixture.bib). The script prints a fresh run directory. It checks the graph, resolves three internal references, links two captions, checks the citation key and verifies that the preview differs only at the intended prose edit. The fixture's automated annotation approval is for synthetic testing only.
+
+### Inventory a manuscript
+
+```sh
+python -m kgec ingest paper.tex runs/inventory.json
+python -m kgec query paper.tex runs/inventory.json runs/sections.json --kind section
+python -m kgec query paper.tex runs/inventory.json runs/captions.json --relation CAPTION_OF
+python -m kgec query paper.tex runs/inventory.json runs/refs.json --relation REFERS_TO
+python -m kgec ingest references.bib runs/entries.json
+python -m kgec bibliography paper.tex runs/inventory.json references.bib runs/citations.json
+python -m kgec extract paper.tex runs/draft.json
+```
+
+Inspect the draft, source block IDs, quotations and protected regions. Supply separately reviewed evidence as described below. Use the existing review, planning, paragraph and compilation commands with the same source type. For a LaTeX preview use an output such as `runs/paper_preview.tex`. KGEC parses the syntax tree without executing TeX, expanding user macros, loading included files or fetching bibliography resources. Compilation writes revised source. Use a separate trusted TeX toolchain to typeset it.
+
+| Input | Structural support and editing limits |
+| --- | --- |
+| UTF-8 LaTeX (.tex) | A pylatexenc syntax tree identifies the document body, nested headings, plain paragraphs, math, proof and code environments, floats, captions, labels, references and citation keys. Only plain prose is eligible. Paragraphs containing macros, math, comments or TeX syntax stay protected. Unsupported environments are retained as a unit. |
+| UTF-8 BibTeX (.bib) | Read-only entry inventory with unique keys, source text and literal fields. Start each entry on a new line. String definitions, comments and preambles are excluded from the entry list. The bibliography report matches exact keys and lists missing and unused entries. It cannot verify that a paper supports a claim. |
+| Markdown (.md) | CommonMark block maps and table support with heading hierarchy. Fences, tables, images, recognized markup and bracketed author keys such as `[@alpha; @beta]` are protected. |
+| DOCX (.docx) | Main body paragraphs, built-in headings, tables, drawings, captions and Office math. Only simple single-run prose is editable. The writer updates the text element in the document XML and copies the remaining ZIP members. Complex runs, tracked changes and fields stay protected. Headers and footers are outside the body inventory. Signed packages cannot be edited. The uncompressed package limit is 100 MB. |
+| Selectable PDF (.pdf) | Geometric reading order for simple one- or two-column pages. Spanning blocks split column bands. Native indices and bounding boxes are retained for rendering. Heading detection uses size or weight and common heading names. Review ambiguous layouts manually. Scans require a text layer. |
+| UTF-8 text (.txt) | Blank-line paragraphs with exact source offsets. |
+
+For text formats, block positions count Unicode characters in the original file. DOCX stores the body element index. PDF stores page, native block, column and bounding box. Sentence and syntax anchors use offsets relative to the block, with an exclusive end. Generated text and DOCX files are parsed again before publication. Changes to structure or retained content stop the operation. The PDF renderer continues to check retained text, drawing counts and pixels outside authorized regions. It uses Nimbus Roman for replacements, so exact font matching and arbitrary page layouts remain open.
 
 ## Offline synthetic example
 
@@ -69,7 +98,7 @@ python -m kgec brief "$src" "$graph" "$run/new-v2.json" \
 - Build saves a diagnostic `REVIEW_REQUIRED` snapshot for missing evidence or connected conflicts. Inspect lists their IDs. Validate and brief refuse that snapshot. Fix the reviewed inputs and rebuild. `READY_TO_DRAFT` permits writing a brief only. Patch review and compilation remain separate.
 - Inspect checks internal hashes offline. Validate and brief rebuild against the current source, graph and, for outline entries, the supplied current outline. Impact checks multiple snapshots and reports `INVALIDATED` for stale or unavailable dependencies. These checks run on demand. No background watcher edits saved files.
 - The version hash covers the revision and ordered history of previous hashes. Keep past files for audit. Use `--previous` for the same paragraph and source. Manuscript objectives and preferences carry forward unless replaced. Changing source bytes requires new source review and a fresh history. A disconnected graph change can leave a snapshot valid.
-- Snapshots and briefs contain manuscript text. Keep them private. The graph, plan and review contracts remain at 3.2. Outline and paragraph contracts use 3.3.
+- Snapshots and briefs contain manuscript text. Keep them private. Graphs, annotation approvals and paragraph snapshots use 3.4. Outlines keep the 3.3 format. Plans and patch review records retain the 3.2 format.
 
 ## Typed research graph
 
@@ -106,9 +135,9 @@ Add an `evidence` array to an individual claim, for example `[{"span":"b:01:03",
 - A conflict pauses editing in its connected dependency context before generation and during compilation. Resolve it through corrected evidence, annotations or a new source version and regenerate the plan. Guards compare recognized facts and ordered quantity-unit pairs at planning and compilation. Sentences containing multiple recognized measurements must remain unchanged apart from whitespace. Unsupported paraphrases can be rejected, and unsupported scientific changes can escape detection.
 - The mutation report retains the original 13 cases and adds 20 under `scientific`. These fixed fixtures do not estimate performance on real manuscripts.
 
-## Migrating to 3.2
+## Migrating to 3.4
 
-- Rebuild 3.0 and 3.1 annotation approvals, graphs, plans and reviews from the original source. Bare annotation mappings and unreviewed suggestions are accepted only by `review-annotations`. Ingestion without annotations leaves every block protected.
+- Re-ingest original files from earlier releases. Review the new inventory and remap annotation, outline and evidence IDs before creating fresh approvals, graphs, snapshots, plans and reviews. The parser can split or reorder blocks. Approval hashes bind the original bytes and complete parsed inventory, including the format and geometry. Bare annotation mappings and unreviewed suggestions are accepted only by `review-annotations`. Ingestion without annotations leaves every block protected.
 - Give every output a fresh path. To extend review or preference history, supply `--previous OLD_FILE` to `review` or `learn` and write a new revision. Preserve the complete history including rejections.
 - Export the eight versioned JSON Schemas with `python -m kgec.schemas runs/schemas`. Runtime checks additionally validate source bytes, offsets, relationships, approval hashes and patch dependencies.
 - Set `KGEC_MAX_SPANS` (default 1000, minimum 0), `KGEC_MAX_CHARS` (1–140000, default 140000) or `KGEC_FONT_DIR` in the environment. The plan flag `--max-spans` overrides the span default. Upload consent always requires a command flag.

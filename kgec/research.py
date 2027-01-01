@@ -25,7 +25,7 @@ def extract(graph):
         text = block["text"]
         if re.fullmatch("references", text.strip(), re.IGNORECASE):
             break
-        if is_formal(text):
+        if block["kind"] != "prose" or is_formal(text):
             continue
         claims = []
         for match, fact in statements(text):
@@ -74,29 +74,90 @@ def materialize(items, annotations, nodes, edges):
         return key
 
     mentions = {}
-    section = "doc:original"
-    for sid, text in blocks.items():
+    sections = []
+    labels = {}
+    references = []
+    last_structure = None
+    last_caption = None
+    for block in items:
+        sid, text = block["id"], block["text"]
         if not text.strip():
             continue
-        if re.match(r"^#{1,6}\s", text):
+        kind = block["kind"]
+        if kind == "section" or re.match(r"^#{1,6}\s", text):
+            level = block.get("level", len(text) - len(text.lstrip("#")))
+            while sections and sections[-1][0] >= level:
+                sections.pop()
             section = mention("section", sid, 0, text)
-            edge(section, "PART_OF", "doc:original")
+            edge(section, "PART_OF", sections[-1][1] if sections else "doc:original")
+            sections.append((level, section))
         para = mention("paragraph", sid, 0, text)
-        edge(para, "PART_OF", section)
+        edge(para, "PART_OF", sections[-1][1] if sections else "doc:original")
         edge(para, "PART_OF", sid)
-        for kind, pattern in (
-            ("table", r"^table\s+\d"),
-            ("figure", r"^fig(?:ure)?[.]?\s+\d"),
-            ("equation", r"^\\begin\{equation\*?\}"),
-        ):
-            if re.search(pattern, text.strip(), re.IGNORECASE):
-                edge(mention(kind, sid, 0, text), "PART_OF", para)
+        if kind == "prose":
+            for name, pattern in (
+                ("table", r"^table\s+\d"),
+                ("figure", r"^fig(?:ure)?[.]?\s+\d"),
+                ("equation", r"^\\begin\{equation\*?\}"),
+            ):
+                if re.search(pattern, text.strip(), re.IGNORECASE):
+                    kind = name
+                    break
+        adjacent = last_structure
+        container = None
+        if kind in {
+            "table",
+            "figure",
+            "equation",
+            "proof",
+            "code",
+            "caption",
+            "bibliography_entry",
+            "bibliography",
+        }:
+            props = {"keys": block["keys"]} if block.get("keys") else {}
+            if block.get("fields"):
+                props["fields"] = block["fields"]
+            container = mention(kind, sid, 0, text, **props)
+            edge(container, "PART_OF", para)
+            if kind == "caption" and last_structure:
+                edge(container, "CAPTION_OF", last_structure)
+            if kind in {"table", "figure"} and last_caption:
+                edge(last_caption, "CAPTION_OF", container)
+        last_structure = container if kind in {"table", "figure"} else None
+        last_caption = container if kind == "caption" and not adjacent else None
+        for token in block.get("marks", []):
+            a, b = token["start"], token["end"]
+            if not 0 <= a < b <= len(text):
+                raise KGECError("Invalid syntax anchor")
+            typ = token["kind"]
+            keys = token.get("keys", [])
+            mark = mention(typ, sid, a, text[a:b], **({"keys": keys} if keys else {}))
+            edge(mark, "ANCHORED_IN", sid)
+            if typ == "caption" and container:
+                edge(mark, "CAPTION_OF", container)
+            elif typ == "label":
+                for key in keys:
+                    if key in labels:
+                        raise KGECError("Duplicate LaTeX label")
+                    labels[key] = mark
+                target = (
+                    container or adjacent or (sections[-1][1] if sections else None)
+                )
+                if target:
+                    edge(mark, "LABELS", target)
+            elif typ == "reference":
+                references.extend((mark, key) for key in keys)
         sentences = {}
         for m in SENTENCE.finditer(text):
             sent = mention("sentence", sid, m.start(), m.group())
             sentences[m.start()] = sent
             edge(sent, "PART_OF", para)
         for m in re.finditer(CITE, text):
+            if kind in {"code", "bibliography_entry", "bibliography"} or any(
+                t["start"] <= m.start() < t["end"] for t in block.get("marks", [])
+            ):
+                continue
             ref = mention(
                 "citation", sid, m.start(), m.group(), keys=citation_keys(m.group())
             )
@@ -189,6 +250,9 @@ def materialize(items, annotations, nodes, edges):
             )
             groups[group].append((cid, fact))
 
+    for ref, key in references:
+        if key in labels:
+            edge(ref, "REFERS_TO", labels[key])
     for node in mentions.values():
         if node["type"] == "evidence":
             edge(node["id"], "ANCHORED_IN", node["anchor"]["span"])

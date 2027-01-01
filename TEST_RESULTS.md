@@ -1,4 +1,4 @@
-# KGEC 3.3 offline verification
+# KGEC 3.4 offline verification
 
 A fresh locked CPython 3.12.14 environment with Nimbus Roman fonts ran the following checks.
 
@@ -7,12 +7,17 @@ A fresh locked CPython 3.12.14 environment with Nimbus Roman fonts ran the follo
 | Phase 1 baseline | 66 tests passed |
 | Phase 2 suite | 92 passed, zero failures or skips |
 | Phase 3 suite | 117 passed, zero failures or skips |
+| Phase 4 suite | 137 passed, zero failures or skips |
 | Original literal benchmark | 13/13 expected decisions |
 | Scientific benchmark | 20/20 expected decisions, four valid and sixteen corrupted |
 | Existing replay | Preview digest, separate blind key and both measurement locks verified |
 | Typed research example | 34 nodes, 45 edges, one pending patch, one rejected unit change |
 | Synthetic PDF preview | One edited block, zero outside-region pixel differences |
-| Schema export | Six 3.2 schemas and two new 3.3 schemas |
+| Schema export | Four 3.2, one 3.3 and three 3.4 schemas |
+
+The 20 new ingestion tests cover protected LaTeX syntax, CRLF offsets, malformed input, label resolution, disclosure sections, bibliography matching, Markdown tables and citations, Word package preservation, two-column PDF reading order and edits, format-bound approvals and source-linked writing briefs.
+
+All four offline examples passed. The Phase 4 example retained 11 blocks and changed one. The generated source matched the expected bytes. As an additional local check, the synthetic preview was typeset with pdfLaTeX with shell escape disabled and BibTeX. The final one-page PDF contained the expected measurement, proof, table, equation and figure references and bibliography. Final logs had no unresolved references or warnings. The CI script checks the source preview without executing TeX.
 
 The 25 Phase 3 tests cover selection, source and outline dependencies, conflicts, missing evidence, budget limits, version history, selective invalidation, tampering, Markdown escaping and CLI output protection. The paragraph replay produced manuscript and outline briefs. Updating the first outline objective invalidated the dependent second paragraph while preserving the separate manuscript snapshot. Revision 2 retained the first version hash.
 

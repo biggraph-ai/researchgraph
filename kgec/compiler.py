@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .graph import verify_source
 from .guards import test
+from .ingestion import safe_candidate
 from .render import pdf_output, text_output
 from .schemas import check_plan, check_reviews
 from .util import KGECError, compact, digest, fingerprint, now
@@ -14,6 +15,7 @@ from .voice import measure
 
 def check_candidate(span, html, claims, context):
     checks, text = test(span["text"], html, claims)
+    checks["source_syntax"] = safe_candidate(span, text)
     for node in context["nodes"]:
         anchor = node.get("anchor")
         if (

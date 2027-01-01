@@ -28,3 +28,4 @@ jobs:
           bash examples/replay.sh
           bash examples/research.sh
           bash examples/paragraphs.sh
+          bash examples/ingestion.sh

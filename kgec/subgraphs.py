@@ -149,7 +149,7 @@ def _snapshot(g, pid, outline, objective, preferences, max_chars):
         )
     )
     data.update(
-        schema="KGEC-paragraph-3.3",
+        schema="KGEC-paragraph-3.4",
         source_sha256=g.raw["source_sha256"],
         nodes=nodes,
         edges=edges,
