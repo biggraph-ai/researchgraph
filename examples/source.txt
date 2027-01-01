@@ -1,0 +1,3 @@
+Under dry conditions, method A used 10% fewer tokens than method B [7]; comparable success was not established.
+
+Theorem 1. Formal statements are retained unchanged.

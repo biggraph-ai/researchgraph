@@ -1,0 +1,4 @@
+[
+  {"document_id":"synthetic-one","split":"train","role":"results","consent":true,"provenance":"synthetic_example_not_author","text":"We measured the effect under a specified condition. The results were preliminary."},
+  {"document_id":"synthetic-two","split":"heldout","role":"results","consent":true,"provenance":"synthetic_example_not_author","text":"We measured another effect under the stated conditions. The experiment did not establish superiority."}
+]

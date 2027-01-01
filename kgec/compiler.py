@@ -1,0 +1,76 @@
+"""Propose, verify, review and compile; approvals never follow a changed patch."""
+from __future__ import annotations
+from pathlib import Path
+from .util import KGECError, digest, fingerprint, now, compact, save
+from .graph import verify_source
+from .guards import test, plaintext
+from .voice import measure
+from .render import pdf_output,text_output
+
+def plan(g,source,provider,profile=None,reviewer=None,max_spans=1000,max_chars=140000):
+    verify_source(g,source);profile=profile or {}
+    if max_spans<0 or max_chars<=0:raise KGECError("Invalid compiler budget")
+    decisions=[];patches=[]
+    for s in g.eligible[:max_spans]:
+        try:
+            claims=g.obligations(s["id"])
+            if not claims:raise KGECError("No claim obligations")
+            ctx=g.context(s["id"],max_chars)
+            proposals=provider.propose(s,ctx,profile.get("profiles",{}).get(s["role"],{}))
+            chosen=None
+            for candidate in proposals[:2]:
+                checks,t=test(s["text"],candidate,claims)
+                if compact(t)==compact(s["text"]):continue
+                if not all(checks.values()):
+                    decisions.append({"span":s["id"],"decision":"REJECT","guards":checks});continue
+                semantic=reviewer.semantic_screen(s,t,ctx) if reviewer else {"decision":"not_run","issues":[]}
+                if semantic["decision"] in {"fail","uncertain"}:
+                    decisions.append({"span":s["id"],"decision":"ASK_AUTHOR","semantic":semantic});continue
+                p={"span":s["id"],"source_sha256":g.raw["source_sha256"],"span_sha256":s["sha256"],"context_sha256":ctx["fingerprint"],"html":candidate,"text":t,"guards":checks,"semantic_screen":semantic,"obligations":[c["id"] for c in claims],"voice_measure":measure(s["text"],t,s["role"],profile)}
+                p["patch_hash"]=fingerprint(p);chosen=p;break
+            if chosen:patches.append(chosen);decisions.append({"span":s["id"],"decision":"PENDING_REVIEW","patch_hash":chosen["patch_hash"]})
+            else:decisions.append({"span":s["id"],"decision":"KEEP"})
+        except KGECError as e:decisions.append({"span":s["id"],"decision":"ASK_AUTHOR","reason":str(e)})
+    return {"schema":"KGEC-plan-3.0","source_sha256":g.raw["source_sha256"],"graph_sha256":g.hash,"patches":patches,"decisions":decisions,"profile_sha256":fingerprint(profile),"created":now()}
+def approvals_for(plan_doc,reviewer,role,ids,decision="approve"):
+    if not reviewer.strip() or role not in {"author","technical"} or decision not in {"approve","reject"}:raise KGECError("Invalid reviewer")
+    selected=set(ids)
+    if not selected.issubset({p["span"] for p in plan_doc["patches"]}):raise KGECError("Unknown patch in review")
+    return [{"patch_hash":p["patch_hash"],"span":p["span"],"reviewer":reviewer,"role":role,"decision":decision,"timestamp":now()} for p in plan_doc["patches"] if p["span"] in selected]
+def validate_plan(g,source,plan_doc):
+    verify_source(g,source)
+    if plan_doc["source_sha256"]!=g.raw["source_sha256"]:raise KGECError("Stale source")
+    # Graph identifiers are checked per patch through exact dependency fingerprints, rather
+    # than invalidating unrelated approvals simply because an unrelated node was changed.
+    valid={};seen=set()
+    for p in plan_doc["patches"]:
+        s=g.nodes.get(p["span"])
+        if not s or s["id"] in seen:raise KGECError("Missing or duplicate patch span")
+        seen.add(s["id"])
+        if s.get("policy")!="EDIT_CANDIDATE" or s.get("protected",False):raise KGECError("Attempt to edit protected content")
+        if fingerprint({k:v for k,v in p.items() if k!="patch_hash"})!=p["patch_hash"]:raise KGECError("Patch hash changed")
+        if p["source_sha256"]!=g.raw["source_sha256"] or p["span_sha256"]!=s["sha256"] or p["context_sha256"]!=g.context(s["id"])["fingerprint"]:raise KGECError("Stale patch dependencies")
+        claims=g.obligations(s["id"]);checks,t=test(s["text"],p["html"],claims)
+        if not claims or t!=p["text"] or not all(checks.values()) or [c["id"] for c in claims]!=p["obligations"]:raise KGECError("Patch guards failed during commit")
+        if p["semantic_screen"]["decision"] in {"fail","uncertain"}:raise KGECError("Unresolved semantic screen")
+        valid[s["id"]]=p
+    return valid
+def compile_document(g,source,plan_doc,output,approvals=(),preview=False,font_dir=None):
+    if Path(source).resolve()==Path(output).resolve():raise KGECError("Cannot overwrite source")
+    if Path(source).suffix.lower()!=Path(output).suffix.lower():raise KGECError("Output type must match input")
+    # Avoid clobbering a previously approved document.
+    if Path(output).exists():raise KGECError("Output already exists; choose a new filename")
+    patches=validate_plan(g,source,plan_doc)
+    if not preview:
+        for p in patches.values():
+            records=[a for a in approvals if a.get("patch_hash")==p["patch_hash"] and a.get("span")==p["span"]]
+            if any(a.get("decision")=="reject" for a in records):raise KGECError("Rejected patch cannot be committed")
+            auth={a.get("reviewer") for a in records if a.get("role")=="author" and a.get("decision")=="approve" and a.get("reviewer")}
+            tech={a.get("reviewer") for a in records if a.get("role")=="technical" and a.get("decision")=="approve" and a.get("reviewer")}
+            if not any(a!=t for a in auth for t in tech):raise KGECError("Separate author and technical approvals required for every patch")
+        if "preview" in Path(output).name.lower():raise KGECError("Do not label approved output as preview")
+    else:
+        if "preview" not in Path(output).name.lower():raise KGECError("Unapproved output filename must contain preview")
+    result=pdf_output(source,output,g.spans,patches,font_dir) if Path(source).suffix.lower()==".pdf" else text_output(source,output,g.spans,patches)
+    result.update({"status":"UNAPPROVED_PREVIEW" if preview else "REVIEW_APPROVED","source_sha256":g.raw["source_sha256"],"graph_sha256":g.hash,"patches":len(patches),"semantic_equivalence":"Not formally proven; independent author and specialist review required.","plan_hash":fingerprint(plan_doc),"created":now()})
+    return result
