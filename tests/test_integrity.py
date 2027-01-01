@@ -283,6 +283,8 @@ class Integrity(unittest.TestCase):
                 "First revised.",
                 "--acknowledge",
                 "source_only",
+                "--acknowledge",
+                "changed_terms",
                 "--previous",
                 author,
             ),

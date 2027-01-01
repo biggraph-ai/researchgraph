@@ -26,11 +26,12 @@ def simulate_reviews(graph, src, plan):
         sid = patch["span"]
         rows += approvals_for(plan, patch["writing"]["author_id"], "author", [sid])
         for claim in case["claims"]:
-            assert not claim["findings"] and claim["evidence"]
+            assert claim["evidence"]
             rows = decide(graph, src, plan, rows, span=sid, claim=claim["obligation"]["id"],
                           reviewer="synthetic-specialist", decision="approve",
                           reason="Simulated check of the dry run measurement and scope.",
-                          quote=patch["text"], evidence=[n["id"] for n in claim["evidence"]])
+                          quote=patch["text"], evidence=[n["id"] for n in claim["evidence"]],
+                          acknowledge=[f["code"] for f in claim["findings"]])
     return rows
 
 def submit(graph, src, target, text, outline=None):

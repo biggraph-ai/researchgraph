@@ -7,7 +7,7 @@ from kgec.cli import main
 from kgec.compiler import approvals_for, compile_document, plan
 from kgec.graph import ingest, review_annotations
 from kgec.providers import Replay
-from kgec.technical import assess, decide
+from kgec.technical import assess, decide, semantic_findings
 from kgec.util import KGECError, fingerprint, load, save
 
 A = "b:01:00"
@@ -87,6 +87,42 @@ class TechnicalReview(unittest.TestCase):
                 self.assertIn(code, [f["code"] for f in findings])
                 with self.assertRaises(KGECError):
                     self.record(quote=text)
+
+    def test_meaning_changes_raise_questions(self):
+        for source, text, code in [
+            ("The pilot outperformed the trial.", "The trial outperformed the pilot.", "reordered_terms"),
+            ("Method A outperformed Method B.", "Method B outperformed Method A.", "reordered_terms"),
+            ("The effect held (p < 0.05).", "The effect held (p > 0.05).", "comparison_operator"),
+            ("We enrolled three cohorts.", "We enrolled five cohorts.", "number_word"),
+            ("Aspirin inhibits aggregation.", "Ibuprofen inhibits aggregation.", "changed_terms"),
+            ("The drug is effective.", "The drug is ineffective.", "opposite_term"),
+            ("The dose was 5 mM daily.", "The dose was 5 nM daily.", "changed_terms"),
+            ("A ran hot under dry air. B ran cold.", "A ran hot. B ran cold under dry air.", "reordered_terms"),
+        ]:  # fmt: skip
+            with self.subTest(text=text):
+                self.assertIn(code, [f["code"] for f in semantic_findings(source, text)])
+
+    def test_harmless_edits_raise_no_question(self):
+        for source, text in [
+            ("The drug is effective.", "This drug was effective."),
+            (
+                "Method A used 10 kg under dry conditions [7].",
+                "Under dry conditions, Method A used 10 kg [7].",
+            ),
+            (SOURCE, TEXT),
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(semantic_findings(source, text), [])
+
+    def test_role_swap_needs_acknowledgment(self):
+        self.src.write_text("The pilot outperformed the trial.\n\n" + QUOTE)
+        self.notes[A]["claims"][0]["quote"] = "The pilot outperformed the trial."
+        text = "The trial outperformed the pilot."
+        self.prepare(text)
+        with self.assertRaises(KGECError):
+            self.record(quote=text)
+        rows = self.record(quote=text, acknowledge=["reordered_terms"])
+        self.assertEqual(assess(*self.base, rows)["status"], "APPROVED")
 
     def test_approved(self):
         rows = self.record()
@@ -266,7 +302,7 @@ class TechnicalReview(unittest.TestCase):
         self.prepare(text)
         result = self.record(
             quote=text,
-            acknowledge=["added_sentence"],
+            acknowledge=["changed_terms", "added_sentence"],
             reason="The second sentence is a transition.",
         )
         self.assertEqual(assess(*self.base, result)["status"], "APPROVED")
@@ -336,7 +372,7 @@ class TechnicalReview(unittest.TestCase):
                 quote=text,
                 decision="approve",
                 reason="Reviewed source.",
-                acknowledge=["source_only"],
+                acknowledge=["source_only"] + ["changed_terms"] * (sid == B),
             )
             if not i:
                 with self.assertRaises(KGECError):

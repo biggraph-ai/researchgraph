@@ -99,6 +99,14 @@ class Studio:
             self.assemble(rebuilt)
             if rebuilt != self.data:
                 raise KGECError("Assembly no longer matches saved revisions")
+            # Updated screening questions need a fresh answer from the specialist.
+            self.data["rows"] = technical.current(
+                g,
+                self.src,
+                self.data["plan"],
+                self.data["rows"],
+                max_chars=self.limit,
+            )
         self.view(self.data, self.keys[0], *self.reader(self.keys[0]))
 
     def path(self, n):

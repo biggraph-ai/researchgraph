@@ -119,6 +119,7 @@ def mutations():
     good = [r for r in rows if r["expected_accept"]]
     return {
         "scientific": scientific_mutations(),
+        "screening": screening_mutations(),
         "dataset": "synthetic fixed claim-literal benchmark; not general semantic accuracy",
         "cases": rows,
         "correct": sum(r["correct"] for r in rows),
@@ -126,6 +127,52 @@ def mutations():
         "mutation_rejection_recall": sum(not r["actual_accept"] for r in bad)
         / len(bad),
         "valid_acceptance": sum(r["actual_accept"] for r in good) / len(good),
+    }
+
+
+def screening_mutations():
+    """Changes the blocking guards accept. The specialist must see a question."""
+    from .technical import semantic_findings
+
+    cases = [
+        ("role_swap", "The transformer outperformed the recurrent baseline.",
+         "The recurrent baseline outperformed the transformer.", "reordered_terms"),
+        ("threshold", "The effect was robust (p < 0.05).",
+         "The effect was robust (p > 0.05).", "comparison_operator"),
+        ("number_word", "We recruited three cohorts of patients.",
+         "We recruited five cohorts of patients.", "number_word"),
+        ("entity", "Aspirin inhibits platelet aggregation in adults.",
+         "Ibuprofen inhibits platelet aggregation in adults.", "changed_terms"),
+        ("antonym", "The drug is effective in adults.",
+         "The drug is ineffective in adults.", "opposite_term"),
+        ("unlisted_unit", "The dose was 5 mM for cells.",
+         "The dose was 5 nM for cells.", "changed_terms"),
+        ("unit_case", "The dose was 5 mM for cells.",
+         "The dose was 5 MM for cells.", "changed_terms"),
+        ("negation", "The drug did not reduce mortality.",
+         "The drug did reduce mortality.", "negation"),
+        ("direction", "Treatment increased survival by 12 months.",
+         "Treatment decreased survival by 12 months.", "direction"),
+        ("identity", "The drug is effective in adults.",
+         "The drug is effective in adults.", None),
+        ("grammar_only", "The drug is effective in adults.",
+         "This drug was effective in the adults.", None),
+    ]  # fmt: skip
+    rows = []
+    for name, source, candidate, expected in cases:
+        codes = [f["code"] for f in semantic_findings(source, candidate)]
+        rows.append(
+            {
+                "case": name,
+                "expected_finding": expected,
+                "findings": codes,
+                "correct": expected in codes if expected else not codes,
+            }
+        )
+    return {
+        "total": len(rows),
+        "correct": sum(r["correct"] for r in rows),
+        "cases": rows,
     }
 
 
