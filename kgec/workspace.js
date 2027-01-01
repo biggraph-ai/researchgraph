@@ -82,7 +82,7 @@ function notice(text, error = false) {
 }
 async function act(action, params = {}, next = page) {
   if (busy) return;
-  if (dirty && action !== "draft")
+  if (dirty && !["draft", "select", "accept", "return"].includes(action))
     return notice("Save your draft before continuing.", true);
   busy = true;
   document.querySelector("main").inert = true;
@@ -141,6 +141,13 @@ async function act(action, params = {}, next = page) {
     render();
     notice(
       {
+        select: "Sent to the specialist. No editing rights granted yet.",
+        accept: "Annotation accepted.",
+        return: "Returned to the author.",
+        skip: "Original retained.",
+        export: "Verified graph saved in " + state.exported,
+        rate: "Saved your private ratings.",
+        withdraw: "Ratings excluded from future summaries.",
         keep: "Original retained. Your saved draft remains available.",
         draft: "Revision saved. Check the feedback below.",
         submit: "Submitted for assembly.",
@@ -173,6 +180,7 @@ function navigate(target) {
   render();
 }
 function render() {
+  if (state.desk) return renderDesk();
   const { nav, key, snapshot: p, outline, author, profile, fmt } = state;
   const index = nav.findIndex((x) => x.key === key);
   const submitted = nav.filter((x) => x.status === "Submitted").length;
@@ -309,6 +317,7 @@ function write(a, item) {
     );
   if (item.status === "Submitted")
     a.append(row(button("Continue to assembly →", () => navigate("release"))));
+  if (revisions.length && state.role === "author") ratings(a);
   if (revisions.length)
     a.append(
       details(
@@ -529,3 +538,241 @@ function external(a) {
   }
 }
 act("open");
+
+function choose(parent, title, items, value) {
+  const label = el("label", title),
+    select = el("select");
+  for (const item of items) select.add(new Option(String(item), String(item)));
+  select.value = value;
+  label.append(select);
+  parent.append(label);
+  return select;
+}
+function ratings(a) {
+  const box = el("details");
+  box.append(
+    el("summary", "Optional author validation"),
+    el(
+      "p",
+      "Rate this saved revision from 1 (strongly disagree) to 5 (strongly agree). Your answers do not affect approval.",
+    ),
+  );
+  const saved = state.rating;
+  if (saved) {
+    box.append(
+      card(
+        "Saved self-assessment",
+        "Voice " + saved.voice + " / 5 · Fidelity " + saved.fidelity + " / 5",
+      ),
+      button("Withdraw ratings", () => act("withdraw")),
+    );
+  } else {
+    const levels = ["", 1, 2, 3, 4, 5];
+    const voice = choose(box, "This sounds like my writing", levels, "");
+    const fidelity = choose(
+      box,
+      "This preserves my intended meaning",
+      levels,
+      "",
+    );
+    const label = el("label"),
+      consent = el("input");
+    consent.type = "checkbox";
+    label.append(
+      consent,
+      " I consent to storing these ratings locally and including them in aggregate reports.",
+    );
+    box.append(
+      label,
+      el(
+        "p",
+        "Revising or withdrawing removes these ratings from future summaries. Older checkpoints and exported reports remain on disk.",
+      ),
+      button("Save ratings", () =>
+        act("rate", {
+          voice: Number(voice.value),
+          fidelity: Number(fidelity.value),
+          consent: consent.checked,
+        }),
+      ),
+    );
+  }
+  a.append(box);
+}
+
+function renderDesk() {
+  const { nav, key, blocks, entry, role, options } = state;
+  const author = role === "author";
+  const approved = nav.filter((x) => x.status === "accepted").length;
+  document.querySelector("main").hidden = false;
+  document.querySelector("nav").hidden = true;
+  $("filename").textContent = state.name;
+  $("identity").textContent = state.account + " · " + role;
+  $("section").textContent = "Graph annotation";
+  $("progress").textContent = approved + " of " + nav.length + " accepted";
+  $("bar").max = nav.length;
+  $("bar").value = approved;
+  $("mode").textContent = "Unselected paragraphs stay unchanged.";
+  $("list").replaceChildren(
+    ...nav.map((item, i) => {
+      const b = button("", () => act("view", { key: item.key }));
+      b.append(
+        el("small", i + 1 + " · " + item.status),
+        el("span", blocks[item.key]),
+        el("small", item.proposals + " suggestions"),
+      );
+      if (item.key === key) b.className = "active";
+      return b;
+    }),
+  );
+  const ctx = $("context");
+  ctx.replaceChildren(
+    el("h2", "Source blocks"),
+    el("p", "Use an exact, unique quote from another block as evidence."),
+  );
+  const others = Object.keys(blocks).filter((k) => k !== key);
+  const source = choose(ctx, "Inspect block", others, others[0]);
+  const passage = el("div", "", "quote");
+  source.onchange = () => {
+    passage.textContent = blocks[source.value] || "";
+  };
+  source.onchange();
+  ctx.append(passage);
+  const a = $("page");
+  a.replaceChildren(
+    el("small", key + " · " + (entry.status || "unseen")),
+    el("h1", author ? "Select claims" : "Review claims"),
+    el("div", blocks[key], "quote"),
+  );
+  a.oninput = () => {
+    dirty = true;
+  };
+  if (entry.reason)
+    a.append(card("Specialist · " + entry.reviewer, entry.reason));
+  const claims = entry.annotation?.claims || [];
+  if (!author) {
+    for (const c of claims) {
+      const box = card(c.category || "measurement", c.quote);
+      for (const e of c.evidence)
+        box.append(
+          card("Evidence · " + e.span, e.quote),
+          details("Read supporting block", blocks[e.span]),
+        );
+      if (c.fact) box.append(details("Typed fact", c.fact, true));
+      a.append(box);
+    }
+    if (entry.status === "submitted") {
+      const reason = field(a, "Decision reason");
+      a.append(
+        row(
+          button(
+            "Accept annotation",
+            () => act("accept", { reason: reason.value }),
+            true,
+          ),
+          button("Return to author", () =>
+            act("return", { reason: reason.value }),
+          ),
+        ),
+      );
+    } else a.append(el("p", "Select a submitted paragraph for review."));
+    return;
+  }
+  a.append(
+    el(
+      "p",
+      "Check the proposed labels and select each claim you want reviewed. Manual sentences have no suggested label. Verify scope, conditions and citations.",
+    ),
+  );
+  const selections = [];
+  for (const option of options) {
+    const prior = claims.find((c) => c.quote === option.quote);
+    const box = card(
+      option.category === "manual"
+        ? "Manual sentence"
+        : "Suggested · " + option.category,
+      option.quote,
+    );
+    const check = el("input"),
+      label = el("label"),
+      fields = el("div");
+    check.type = "checkbox";
+    check.checked = !!prior;
+    label.append(check, " Include claim");
+    box.append(label, fields);
+    fields.hidden = !check.checked;
+    check.onchange = () => {
+      fields.hidden = !check.checked;
+    };
+    const category = choose(
+      fields,
+      "Category",
+      option.category === "measurement" ? ["measurement"] : state.categories,
+      prior?.category || option.category,
+    );
+    const evidence = el("div");
+    fields.append(evidence);
+    function addEvidence(saved) {
+      const group = el("div");
+      choose(group, "Evidence block", others, saved?.span || source.value);
+      field(group, "Evidence quote").value = saved?.quote || "";
+      group.append(
+        button("Remove evidence", () => {
+          dirty = true;
+          group.remove();
+        }),
+      );
+      evidence.append(group);
+    }
+    if (prior) prior.evidence.forEach(addEvidence);
+    else addEvidence();
+    fields.append(
+      button("Add evidence", () => {
+        dirty = true;
+        addEvidence();
+      }),
+    );
+    selections.push(() =>
+      check.checked
+        ? {
+            quote: option.quote,
+            category: category.value,
+            evidence: Array.from(evidence.children, (g) => ({
+              span: g.querySelector("select").value,
+              quote: g.querySelector("input").value,
+            })),
+          }
+        : null,
+    );
+    a.append(box);
+  }
+  if (!options.length)
+    a.append(
+      el(
+        "p",
+        "No unique sentences. Keep the original or resolve ambiguous passages separately.",
+      ),
+    );
+  a.append(
+    row(
+      button(
+        "Send for review",
+        () =>
+          act("select", { claims: selections.map((f) => f()).filter(Boolean) }),
+        true,
+        !options.length,
+      ),
+      button("Keep original", () => act("skip")),
+      button("Reset selection", () => {
+        dirty = false;
+        renderDesk();
+      }),
+    ),
+    el(
+      "p",
+      "Sending again clears the previous decision. Export uses accepted paragraphs and keeps untouched passages.",
+    ),
+    button("Export reviewed graph", () => act("export"), false, !approved),
+  );
+  if (state.exported) a.append(card("Graph directory", state.exported));
+}

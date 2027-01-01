@@ -455,3 +455,32 @@ class StudioTest(unittest.TestCase):
             )
         self.assertNotIn("secret phrase", path.read_text())
         self.assertEqual(Access(path).names["technical"], "Rae")
+
+    def test_consent_required_and_bound_to_revision(self):
+        self.secure()
+        self.request(self.a, "draft", text=TEXT)
+        data = {"voice": 4, "fidelity": 5, "consent": True}
+        for changes in [{"voice": 6}, {"fidelity": False}, {"consent": False}]:
+            with self.assertRaises(KGECError):
+                self.request(self.a, "rate", **(data | changes))
+        with self.assertRaises(KGECError):
+            self.request(self.t, "rate", **data)
+        result = self.request(self.a, "rate", **data)
+        self.assertEqual(result["rating"]["voice"], 4)
+        self.assertNotIn("rating", self.request(self.t, "view"))
+        self.assertIsNone(
+            self.request(self.a, "draft", text=TEXT + " More details.")["rating"]
+        )
+
+    def test_validation_report_and_withdrawal(self):
+        from kgec.validation import report
+
+        self.secure_plan()
+        self.request(self.a, "rate", voice=3, fidelity=4, consent=True)
+        summary = report(self.app.root, self.auth)
+        self.assertEqual(summary["rated"], 1)
+        self.assertEqual(summary["voice_mean"], 3)
+        self.assertNotIn("Ada", str(summary))
+        self.assertNotIn(TEXT, str(summary))
+        self.request(self.a, "withdraw")
+        self.assertEqual(report(self.app.root, self.auth)["status"], "PENDING")

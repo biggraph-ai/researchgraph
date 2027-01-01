@@ -1,4 +1,4 @@
-# KGEC Agent 3.11
+# KGEC Agent 3.12
 **Knowledge-Graph-Grounded Editing Compiler** | Python 3.11+ | runnable reference implementation
 
 KGEC treats academic editing as source-bound patch compilation. It keeps domain concepts, claim obligations, evidence/qualification relationships and author-voice preferences separate. No detector score is used to select or generate a rewrite. The result is review-gated, not a formal guarantee of semantic equivalence.
@@ -17,6 +17,40 @@ python -m kgec --help
 ```
 
 PDF compilation uses PyMuPDF, NumPy and Nimbus Roman fonts. On Debian/Ubuntu install `fonts-urw-base35`; elsewhere set `KGEC_FONT_DIR` to a folder containing the NimbusRoman Regular, Bold and Italic OTFs. Review PDF layout and fonts before approval. Reserve a new output filename for each compilation.
+
+## Claim annotation and author validation in 3.12
+
+Run the [account setup](#authenticated-local-review-in-311) once. Use the same account file for annotation and writing. These commands use local files and the loopback browser interface. Replace the example source with an authorized manuscript.
+
+```sh
+python -m kgec pilot source.md runs/pilot.json
+python -m kgec extract source.md runs/suggestions.json
+python -m kgec annotate source.md runs/annotations --accounts runs/accounts.json
+```
+
+The pilot and suggestion export are optional. The annotation desk derives its own candidates from the source. English cue rules propose definitions, limitations, hypotheses, methods, recommendations and interpretations. Numeric statements retain their typed facts. Use `extract --quantitative-only` for the earlier measurement-only behavior. No candidate authorizes editing.
+
+1. **Author** — Sign in, read the whole paragraph and select each required sentence. Correct the category or select a manual sentence the rules missed. Choose another source block and paste a unique verbatim evidence quote for each claim. Add further evidence as needed. Send the paragraph for review or keep the original.
+2. **Specialist** — Sign in separately and compare each quotation, measurement and evidence passage against the full text. Enter a reason and accept the paragraph or return it for correction. A revised submission needs a new decision.
+3. **Author** — Resolve all returned and pending submissions. Choose **Export reviewed graph**. At least one accepted paragraph is required. Unselected and skipped paragraphs stay unchanged. Stop the annotation server with Ctrl+C. Keep the graph, summary, decisions and authenticated receipt together.
+
+Use the exported directory name shown in the browser. Passing the directory makes KGEC verify its receipt, all artifact hashes and the source before opening a writing project.
+
+```sh
+python -m kgec workspace source.md runs/annotations/graph-REPLACE_ME runs/writing --author Ada --accounts runs/accounts.json
+```
+
+The graph grants drafting eligibility. Each submitted edit still needs its own author and specialist approvals. The annotation desk accepts complete, unique source sentences. Keep ambiguous text unchanged. Language cues can mislabel descriptions, miss claims or split complex abbreviations. A citation or matching substring alone cannot establish support. The annotation project resumes with the same source, path, account file and suggestion set. Use a fresh project after changing those inputs.
+
+### Optional author self-assessment
+
+After saving a revision, the signed-in author can open **Optional author validation**, rate voice and fidelity from 1 to 5 and consent to local reporting. Each response covers one revision. A new revision or withdrawal excludes the prior response from future reports. Earlier checkpoints and previously exported summaries remain on disk. Protect them with the same access controls as the manuscript.
+
+```sh
+python -m kgec validation-report runs/accounts.json runs/writing runs/validation.json
+```
+
+The report contains a checkpoint number, a count of current rated paragraphs and two means. It omits text and account names. Zero responses produce `PENDING` and null means. These self-assessments have no effect on editing, technical review, release or external measurement. They do not establish authorship or factual correctness.
 
 ## Authenticated local review in 3.11
 
@@ -79,7 +113,7 @@ python -m kgec workspace source.md runs/graph.json runs/my-project --author Ada 
 
 Add `--profile runs/profile.json` for an authorized author profile or `--outline runs/outline.json --format tex` for a new document. Changing author, graph, outline, format or profile requires a separate project. Use one server per project. If another tab saves first, copy your unsaved text before reloading. Stop with Ctrl+C.
 
-The server accepts connections on IPv4 loopback only. Keep the full URL private. The URL token controls access to the service. Authenticated mode also requires an account. Use a trusted workstation. Saved checkpoints include earlier prose and are unencrypted. Protect the whole project directory and exclude it from version control. Graph annotation, profile creation and external TeX typesetting remain separate steps.
+The server accepts connections on IPv4 loopback only. Keep the full URL private. The URL token controls access to the service. Authenticated mode also requires an account. Use a trusted workstation. Saved checkpoints include earlier prose and are unencrypted. Protect the whole project directory and exclude it from version control. Graph annotation has its own browser session. Profile creation and external TeX typesetting remain separate steps.
 
 ### Browser smoke test
 
@@ -344,7 +378,7 @@ All four new commands run locally. Graph readers verify the supplied source. Que
 
 ### What extraction recognizes
 
-`extract` proposes single-measurement English sentences such as “Sample A weighed 10 kg under dry conditions [7].” and “Method A used 10% fewer tokens than Method B under dry conditions [7].” The supported verbs, units and syntax are in [science.py](kgec/science.py). Each fact binds the subject, predicate, signed decimal string and unit to a unique complete sentence. Optional fields include condition, comparison direction, metric and comparator. Bracketed numeric citations retain their source text. Normalized keys remove spacing and standardize range dashes without inventing intermediate references.
+Alongside the qualitative categories above, `extract` proposes single-measurement English sentences such as “Sample A weighed 10 kg under dry conditions [7].” and “Method A used 10% fewer tokens than Method B under dry conditions [7].” The supported verbs, units and syntax are in [science.py](kgec/science.py). Each fact binds the subject, predicate, signed decimal string and unit to a unique complete sentence. Optional fields include condition, comparison direction, metric and comparator. Bracketed numeric citations retain their source text. Normalized keys remove spacing and standardize range dashes without inventing intermediate references.
 
 The extractor skips unsupported sentences, repeated ambiguous quotes and protected blocks. Review the entire block before approving it. Use explicit legacy claim obligations and human review for unsupported statements. To correct a bad parse, remove the fact and supply suitable literal obligations, or omit the span. Arbitrary fact values that disagree with the source parser fail validation.
 

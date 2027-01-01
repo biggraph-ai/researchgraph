@@ -7,6 +7,7 @@ from pathlib import Path
 from threading import Lock
 
 from .access import Access, verify_release
+from .annotation import Desk, verify_bundle
 from .graph import Graph
 from .studio import Studio
 from .util import KGECError, digest, load
@@ -19,6 +20,13 @@ ASSETS = {
 
 
 def register(sub):
+    annotate = sub.add_parser(
+        "annotate", help="Review claims and evidence in a local browser"
+    )
+    annotate.add_argument("source")
+    annotate.add_argument("directory")
+    annotate.add_argument("--accounts", required=True)
+    annotate.add_argument("--port", default=0, type=int)
     p = sub.add_parser("workspace", help="Open a private local author workspace")
     for a in ("source", "graph", "directory"):
         p.add_argument(a)
@@ -40,23 +48,50 @@ def register(sub):
 
 
 def execute(args, settings):
-    if args.format and not args.outline:
-        raise KGECError("Only outlines need a format")
     if not 0 <= args.port <= 65535:
         raise KGECError("Invalid local port")
+    access = Access(args.accounts) if args.accounts else None
+    if args.cmd == "annotate":
+        return serve(
+            Desk(
+                args.source,
+                args.directory,
+                access,
+                settings.max_spans,
+                settings.max_chars,
+            ),
+            args.port,
+        )
+    if args.format and not args.outline:
+        raise KGECError("Only outlines need a format")
+    path = Path(args.graph)
+    if path.is_dir() or (
+        path.name == "graph.json" and (path.parent / "receipt.json").exists()
+    ):
+        if not access:
+            raise KGECError("Authenticated annotation bundle requires accounts")
+        graph = verify_bundle(
+            path if path.is_dir() else path.parent, args.source, access
+        )
+    else:
+        graph = Graph.read(path)
     app = Studio(
         args.source,
-        Graph.read(args.graph),
+        graph,
         args.directory,
         args.author,
         outline=load(args.outline) if args.outline else None,
         fmt=args.format,
         profile=load(args.profile) if args.profile else None,
         settings=settings,
-        access=Access(args.accounts) if args.accounts else None,
+        access=access,
         allow_pangram=args.allow_pangram,
     )
-    with server(app, args.port) as http:
+    serve(app, args.port)
+
+
+def serve(app, port):
+    with server(app, port) as http:
         print("Private local workspace · Ctrl+C to stop", flush=True)
         print(http.origin + "/#" + http.token, flush=True)
         try:
@@ -135,7 +170,7 @@ class Handler(BaseHTTPRequestHandler):
                         and app.access.role(session) != "author"
                     ):
                         raise KGECError("Only the author can download documents")
-                if q["action"] == "download":
+                if q["action"] == "download" and isinstance(app, Studio):
                     record = next(
                         (x for x in app.data["outputs"] if x["folder"] == q["folder"]),
                         None,

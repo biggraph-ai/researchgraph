@@ -15,10 +15,11 @@ const { chromium } = require("playwright-core"),
   const args = ["examples/workspace.sh"];
   const secret = () => require("node:crypto").randomBytes(24).toString("hex");
   const passwords = { Ada: secret(), Rae: secret() };
+  let folder, vault;
   if (secure) {
     fs.mkdirSync("runs", { recursive: true });
-    const folder = fs.mkdtempSync("runs/auth-browser-");
-    const vault = folder + "/accounts.json";
+    folder = fs.mkdtempSync("runs/auth-browser-");
+    vault = folder + "/accounts.json";
     execFileSync(
       "python",
       [
@@ -28,22 +29,20 @@ const { chromium } = require("playwright-core"),
       ],
       { input: JSON.stringify(passwords) },
     );
-    args.push("--accounts", vault);
   }
-  const child = spawn("bash", args, {
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-  const lines = createInterface({ input: child.stdout });
-  try {
-    let url;
+  let child;
+  async function launch(command, args) {
+    child = spawn(command, args, { stdio: ["ignore", "pipe", "inherit"] });
+    const lines = createInterface({ input: child.stdout });
     for await (const line of lines) {
       if (line.startsWith("http://127.0.0.1:")) {
-        url = line;
-        break;
+        await p.goto(line);
+        return;
       }
     }
-    assert(url, "Synthetic workspace failed to start");
-    await p.goto(url);
+    throw Error("Synthetic workspace failed to start");
+  }
+  try {
     const b = (name) => p.getByRole("button", { name, exact: true }),
       click = async (name) => {
         await b(name).click();
@@ -54,7 +53,53 @@ const { chromium } = require("playwright-core"),
       await p.getByLabel("Password").fill(passwords[name]);
       await click("Sign in");
     };
-    if (secure) await login("Ada");
+    if (secure) {
+      const source = "examples/paragraphs.md",
+        desk = folder + "/annotations";
+      await launch("python", [
+        "-m",
+        "kgec",
+        "annotate",
+        source,
+        desk,
+        "--accounts",
+        vault,
+      ]);
+      await login("Ada");
+      await p.getByLabel("Include claim").check();
+      await p.getByLabel("Evidence block").selectOption("b:01:03");
+      await p
+        .getByLabel("Evidence quote")
+        .fill(
+          "Dry run token counts were 90 for Method A and 100 for Method B.",
+        );
+      await click("Send for review");
+      await click("Sign out");
+      await login("Rae");
+      await p
+        .getByLabel("Decision reason")
+        .fill("The table supports the stated comparison.");
+      await click("Accept annotation");
+      await click("Sign out");
+      await login("Ada");
+      await click("Export reviewed graph");
+      const output = fs.readdirSync(desk).find((x) => x.startsWith("graph-"));
+      assert(output);
+      child.kill("SIGINT");
+      await launch("python", [
+        "-m",
+        "kgec",
+        "workspace",
+        source,
+        desk + "/" + output,
+        folder + "/writing",
+        "--accounts",
+        vault,
+        "--author",
+        "Ada",
+      ]);
+      await login("Ada");
+    } else await launch("bash", args);
     await p.locator("textarea").waitFor();
 
     await p.setViewportSize({ width: 375, height: 812 });
@@ -68,6 +113,25 @@ const { chromium } = require("playwright-core"),
       "Under dry conditions, Method A used 10% fewer tokens than Method B [7].";
     await p.locator("textarea").fill(text);
     await click("Save revision");
+    if (secure) {
+      await p.getByText("Optional author validation").click();
+      await p.getByLabel("This sounds like my writing").selectOption("4");
+      await p
+        .getByLabel("This preserves my intended meaning")
+        .selectOption("5");
+      await p.getByLabel("I consent").check();
+      await click("Save ratings");
+      const report = folder + "/summary.json";
+      execFileSync("python", [
+        "-m",
+        "kgec",
+        "validation-report",
+        vault,
+        folder + "/writing",
+        report,
+      ]);
+      assert.equal(JSON.parse(fs.readFileSync(report)).rated, 1);
+    }
     await click("Pangram");
     await click("Lock saved revision");
     await p.getByText("Local preflight").waitFor();

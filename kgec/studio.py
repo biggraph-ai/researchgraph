@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from . import assembly, compiler, external, subgraphs, technical
+from . import assembly, compiler, external, subgraphs, technical, validation
 from .config import Settings
 from .graph import verify_source
 from .schemas import Outline, check
@@ -244,7 +244,12 @@ class Studio:
         if action in ("draft", "submit") and key in d["kept"]:
             d["kept"].remove(key)
             d["plan"] = None
-        if action == "draft":
+        if action == "rate" and s and role == "author":
+            d.setdefault("ratings", {})[key] = validation.rate(q, s)
+        elif action == "withdraw" and role == "author":
+            d.get("ratings", {}).pop(key, None)
+        elif action == "draft":
+            d.get("ratings", {}).pop(key, None)
             d["sessions"][key] = w.draft(s or w.start(), q["text"])
             d["submitted"].pop(key, None)
             d["plan"] = None
@@ -294,6 +299,8 @@ class Studio:
         result = self.view(d, key, w)
         if role:
             result.update(role=role, account=self.access.names[role])
+            if role == "author":
+                result["rating"] = deepcopy(d.get("ratings", {}).get(key))
             if role == "technical":
                 result.update(
                     revisions=[], feedback="", outputs=[], allow=False, profile=False

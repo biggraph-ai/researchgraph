@@ -11,29 +11,99 @@ from .science import (
     citation_keys,
     condition_key,
     parse,
-    statements,
     unique_offset,
 )
 from .util import KGECError, fingerprint
 
+# Ordered cues label a quotation only. They do not infer truth or supporting evidence.
+CUES = [
+    (category, re.compile(r"\b(?:" + pattern + r")\b", re.IGNORECASE))
+    for category, pattern in (
+        (
+            "limitation",
+            r"limited by|limitations? (?:is|of|include)|cannot|does not (?:address|support|cover|guarantee)|remain(?:s)? unclear|lack(?:s)? of",
+        ),
+        ("hypothesis", r"hypothesi[sz]e[sd]?|hypothesis|we predict|we expect"),
+        (
+            "definition",
+            r"defined as|refers? to|is termed|is called|means that|we define|consists? of|is an? (?:[\w-]+[ ,]+){0,6}(?:archive|database|repository|resource|framework|protocol|standard|registry)",
+        ),
+        (
+            "recommendation",
+            r"must|should|ought to|need(?:s)? to|we recommend|we propose|it is (?:essential|necessary|important)",
+        ),
+        (
+            "interpretation",
+            r"suggest(?:s|ed)? that|indicate(?:s|d)? that|demonstrate(?:s|d)? that|show(?:s|ed)? that|may|might|can (?:be|help|enable|improve|reduce|lead)|is (?:required|necessary|essential) for|enable[sd]?|allow[sd]?",
+        ),
+        (
+            "method",
+            r"we (?:used|evaluated|developed|analysed|analyzed|measured|compared|implemented|collected|designed|tested)",
+        ),
+    )
+]
 
-def extract(graph):
+
+def targets(graph):
     from .graph import is_formal
 
-    annotations = {}
     for block in graph.spans:
         text = block["text"]
         if re.fullmatch("references", text.strip(), re.IGNORECASE):
             break
-        if block["kind"] != "prose" or is_formal(text):
-            continue
+        if block["kind"] == "prose" and not is_formal(text):
+            yield block
+
+
+ABBREVIATION = re.compile(
+    r"\b(?:e\.g|i\.e|et al|Fig|Dr|Prof|vs|Eq|Ref|Mr|Mrs)\.$", re.IGNORECASE
+)
+
+
+def fragment(text, start, quote):
+    return ABBREVIATION.search(quote) or ABBREVIATION.search(
+        text[max(0, start - 24) : start].rstrip()
+    )
+
+
+def qualitative(quote):
+    if (
+        not quote.endswith(".")
+        or len(quote.split()) < 4
+        or re.search(
+            r"https?://|www\.|@|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d",
+            quote,
+        )
+    ):
+        return None
+    return next((name for name, pattern in CUES if pattern.search(quote)), None)
+
+
+def extract(graph, *, quantitative_only=False):
+    annotations = {}
+    for block in targets(graph):
+        text = block["text"]
         claims = []
-        for match, fact in statements(text):
+        for match in SENTENCE.finditer(text):
             quote = match.group()
-            if text.count(quote) == 1:
-                claims.append({"assertion": quote, "quote": quote, "fact": fact})
+            if text.find(quote) != text.rfind(quote):
+                continue
+            parsed = parse(quote)
+            if parsed:
+                claims.append({"assertion": quote, "quote": quote, "fact": parsed[0]})
+            elif (
+                not quantitative_only
+                and not fragment(text, match.start(), quote)
+                and (category := qualitative(quote))
+            ):
+                claims.append(
+                    {"assertion": quote, "quote": quote, "category": category}
+                )
         if claims:
-            annotations[block["id"]] = {"role": "results", "claims": claims}
+            annotations[block["id"]] = {
+                "role": "results" if any("fact" in c for c in claims) else "discussion",
+                "claims": claims,
+            }
     return {
         "status": "UNREVIEWED_ANNOTATION_SUGGESTIONS",
         "source_sha256": graph.raw["source_sha256"],
@@ -194,7 +264,32 @@ def materialize(items, annotations, nodes, edges):
                 edge(cid, "SUPPORTED_BY", eid)
             fact = claim.get("fact")
             if not fact:
+                if claim.get("category"):
+                    quote = claim.get("quote")
+                    if not quote or claim["assertion"] != quote:
+                        raise KGECError("Categorized claims require an exact quotation")
+                    start = unique_offset(text, quote)
+                    if (
+                        start not in sentences
+                        or mentions[sentences[start]]["text"] != quote
+                        or parse(quote)
+                    ):
+                        raise KGECError(
+                            "Select one complete qualitative source sentence"
+                        )
+                    edge(cid, "DERIVED_FROM", sentences[start])
+                    for ref in re.finditer(CITE, quote):
+                        rid = mention(
+                            "citation",
+                            sid,
+                            start + ref.start(),
+                            ref.group(),
+                            keys=citation_keys(ref.group()),
+                        )
+                        edge(cid, "CITES", rid)
                 continue
+            if claim.get("category"):
+                raise KGECError("Measurements have a typed fact")
             quote = claim.get("quote")
             if not quote:
                 raise KGECError("Typed claims require a verbatim sentence")

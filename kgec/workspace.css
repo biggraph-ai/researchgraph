@@ -341,3 +341,19 @@ pre {
 [hidden] {
   display: none !important;
 }
+#page > small:first-child {
+  display: block;
+  margin-top: 24px;
+}
+#context .quote {
+  font-size: 16px;
+  max-height: 65vh;
+  overflow: auto;
+}
+#page input[type="checkbox"] {
+  accent-color: var(--green);
+}
+#list {
+  max-height: 64vh;
+  overflow: auto;
+}

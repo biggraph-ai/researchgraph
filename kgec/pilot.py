@@ -41,7 +41,7 @@ def run(args, settings):
             raise KGECError("Unexpected source change during pilot")
     verify_source(g, src)
     data = {
-        "schema": "KGEC-pilot-3.11",
+        "schema": "KGEC-pilot-3.12",
         "status": "UNREVIEWED",
         "source_sha256": g.raw["source_sha256"],
         "format": src.suffix.lower(),
@@ -59,6 +59,14 @@ def run(args, settings):
             for s in g.spans
             if s["kind"] == "prose" and s["id"] not in proposals
         ],
+        "by_category": dict(
+            Counter(
+                c.get("category", "measurement")
+                for row in proposals.values()
+                for c in row["claims"]
+            )
+        ),
+        "author_validation": "PENDING",
         "approved_claims": 0,
         "edited_blocks": 0,
         "byte_identical": identical,

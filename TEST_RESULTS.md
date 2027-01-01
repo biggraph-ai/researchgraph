@@ -1,4 +1,4 @@
-# KGEC 3.11 verification
+# KGEC 3.12 verification
 
 A fresh locked CPython 3.12.14 environment with Nimbus Roman fonts ran the following checks.
 
@@ -15,12 +15,28 @@ A fresh locked CPython 3.12.14 environment with Nimbus Roman fonts ran the follo
 | Phase 9 suite | 254 passed, zero failures or skips |
 | Phase 10 suite | 271 passed, zero failures or skips |
 | Phase 11 suite | 282 passed, zero failures or skips |
+| Phase 12 suite | 298 passed, zero failures or skips |
 | Original literal benchmark | 13/13 expected decisions |
 | Scientific benchmark | 20/20 expected decisions, four valid and sixteen corrupted |
 | Existing replay | Preview digest, separate blind key and both measurement locks verified |
 | Typed research example | 34 nodes, 45 edges, one pending patch, one rejected unit change |
 | Synthetic PDF preview | One edited block, zero outside-region pixel differences |
 | Schema export | Three 3.2, one 3.3, three 3.4, four 3.5, two 3.6, two 3.7, two 3.8 and one 3.9 schema |
+
+### Phase 12
+
+The 16 additional tests cover qualitative categories, quantitative compatibility, duplicate and protected text, ambiguous sentence fragments, exact evidence, review roles and corrections, stale checkpoints, authenticated graph export, self-assessment consent, revision changes and withdrawal. Chromium completed the authenticated annotation-to-release workflow with synthetic accounts and synthetic ratings. The earlier demo also passed.
+
+The read-only rerun used the identical FAIR Markdown projection described under Phase 11. The quantitative-only run again produced zero suggestions. The expanded English cue rules produced 31 candidate sentences across 19 of 28 prose blocks. Each quotation occurred exactly once in its block. The unchanged preview matched the source byte for byte.
+
+| Suggested category | Sentences |
+| --- | ---: |
+| Interpretation | 17 |
+| Recommendation | 7 |
+| Definition | 5 |
+| Limitation | 2 |
+
+Nine prose blocks had no suggestions, including attribution and license text. Inspection of this paper informed the resource definition rule. These counts describe coverage on the development example. No independent labels establish precision or recall. Human validation remains pending. No author responses, specialist decisions, edits or approvals were recorded for this paper.
 
 ### Phase 11
 

@@ -9,6 +9,7 @@ from .util import KGECError
 
 # Ordered by publication. The document is the commit point for compilation.
 OUTPUTS = {
+    "validation-report": ("report",),
     "accounts-init": ("accounts",),
     "verify-release": (),
     "pilot": ("report",),

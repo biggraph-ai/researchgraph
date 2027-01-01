@@ -1,6 +1,6 @@
-# KGEC 3.11 handoff
+# KGEC 3.12 handoff
 
-Phase 11 builds on 3.10 commit `e66fed5`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
+Phase 12 builds on 3.11 commit `0e8725b`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
 
 ## Reproduce offline
 
@@ -104,6 +104,13 @@ Start `bash examples/workspace.sh` for an interactive synthetic run. See README.
 - `pilot.py` performs a local unchanged preview with unreviewed proposals only. The real-paper result in TEST_RESULTS.md documents limited extraction coverage. Keep real sources and review outputs out of Git.
 - `tests/workspace.cjs` exercises authenticated role switching by default. Pass `--demo-only` to run the earlier workflow. Both use synthetic data.
 
+## Claim extraction and author validation
+
+- `research.extract` retains quantitative facts and adds English qualitative cues. The optional claim category requires a unique verbatim sentence. Graph construction links the claim to the sentence and its numeric citations. Keep unsupported passages for manual inspection.
+- `annotate` launches `annotation.Desk` using the local account server. Author selections bind exact evidence in another block. Specialist decisions require a reason. Export authenticates graph, summary and decisions. Open the bundle directory in the writing workspace for verification. Standalone CLI annotations still use self-attested identities.
+- `validation.py` reads the authenticated latest checkpoint and summarizes only consented ratings for current revisions. The ratings remain outside the technical assessment, voice model and approval path. Withdrawal excludes responses from future summaries. Earlier checkpoints still contain private data.
+- `tests/workspace.cjs` now covers the synthetic annotation and writing workflow. Keep test responses separate from human research. No participants have rated the FAIR paper. See TEST_RESULTS.md for coverage and limitations.
+
 ## Next phase
 
-Test supervised manual annotation of qualitative claims, then run a consented study with independent human participants. Before shared hosting, address external identity management, encrypted storage, rollback protection and credential rotation.
+Evaluate proposal precision and omissions on a separately annotated, authorized manuscript. Keep author participation optional and document retention and withdrawal before collecting responses.

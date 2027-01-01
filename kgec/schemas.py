@@ -59,7 +59,19 @@ class Fact(Strict):
     citations: list[Text]
 
 
+Category = Literal[
+    "definition",
+    "limitation",
+    "hypothesis",
+    "recommendation",
+    "interpretation",
+    "method",
+    "manual",
+]
+
+
 class Claim(Strict):
+    category: Category | None = None
     fact: Fact | None = None
     evidence: list[Evidence] = Field(default_factory=list)
     assertion: Text

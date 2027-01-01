@@ -12,6 +12,7 @@ from . import (
     paragraph_cli,
     pilot,
     technical_cli,
+    validation,
     voice_cli,
     workspace,
     writing_cli,
@@ -90,7 +91,9 @@ def main(argv=None):
     cmd("ratings", "ratings", "summary")
     cmd("learn", "plan", "reviews", "memory").add_argument("--previous")
     cmd("bibliography", "source", "graph", "bib", "report")
-    cmd("extract", "source", "suggestions")
+    cmd("extract", "source", "suggestions").add_argument(
+        "--quantitative-only", action="store_true"
+    )
     q = cmd("query", "source", "graph", "report")
     q.add_argument("--start")
     q.add_argument("--depth", type=int, default=1)
@@ -112,11 +115,12 @@ def main(argv=None):
     init.add_argument("--author", required=True)
     init.add_argument("--specialist", required=True)
     cmd("verify-release", "accounts", "folder")
+    cmd("validation-report", "accounts", "directory", "report")
     cmd("pilot", "source", "report")
     args = p.parse_args(argv)
     try:
         settings = Settings.from_env()
-        if args.cmd == "workspace":
+        if args.cmd in ("workspace", "annotate"):
             workspace.execute(args, settings)
             return 0
         with transaction(args):
@@ -136,6 +140,11 @@ def execute(args, settings):
     if args.cmd == "verify-release":
         access.verify_release(args.folder, access.Access(args.accounts))
         return "Verified authenticated release and all four artifacts"
+    if args.cmd == "validation-report":
+        save(
+            args.report, validation.report(args.directory, access.Access(args.accounts))
+        )
+        return "Saved local self-assessment summary"
     if args.cmd == "pilot":
         return pilot.run(args, settings)
     if hasattr(args, "assembly_action"):
@@ -153,7 +162,10 @@ def execute(args, settings):
         verify_source(g, args.source)
         save(args.report, bibliography(g, args.bib))
     elif args.cmd == "extract":
-        save(args.suggestions, extract(ingest(args.source)))
+        save(
+            args.suggestions,
+            extract(ingest(args.source), quantitative_only=args.quantitative_only),
+        )
     elif args.cmd in {"query", "conflicts", "visualize"}:
         g = Graph.read(args.graph)
         verify_source(g, args.source)
