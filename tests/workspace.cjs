@@ -67,12 +67,16 @@ const { chromium } = require("playwright-core"),
       ]);
       await login("Ada");
       await p.getByLabel("Include claim").check();
-      await p.getByLabel("Evidence block").selectOption("b:01:03");
-      await p
-        .getByLabel("Evidence quote")
-        .fill(
-          "Dry run token counts were 90 for Method A and 100 for Method B.",
-        );
+      assert.equal(await p.getByLabel("Evidence quote").inputValue(), "");
+      await click("Use passage");
+      assert.equal(
+        await p.getByLabel("Evidence block").inputValue(),
+        "b:01:03",
+      );
+      assert.equal(
+        await p.getByLabel("Evidence quote").inputValue(),
+        "Dry run token counts were 90 for Method A and 100 for Method B.",
+      );
       await click("Send for review");
       await click("Sign out");
       await login("Rae");
@@ -101,6 +105,8 @@ const { chromium } = require("playwright-core"),
       await login("Ada");
     } else await launch("bash", args);
     await p.locator("textarea").waitFor();
+    await p.getByText("Claim connections", { exact: true }).click();
+    await p.getByText("Reviewed evidence · b:01:03", { exact: true }).waitFor();
 
     await p.setViewportSize({ width: 375, height: 812 });
     assert(

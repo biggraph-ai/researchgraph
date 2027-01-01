@@ -1,4 +1,4 @@
-# KGEC 3.12 verification
+# KGEC 3.13 verification
 
 A fresh locked CPython 3.12.14 environment with Nimbus Roman fonts ran the following checks.
 
@@ -16,12 +16,19 @@ A fresh locked CPython 3.12.14 environment with Nimbus Roman fonts ran the follo
 | Phase 10 suite | 271 passed, zero failures or skips |
 | Phase 11 suite | 282 passed, zero failures or skips |
 | Phase 12 suite | 298 passed, zero failures or skips |
+| Phase 13 suite | 317 passed, zero failures or skips |
 | Original literal benchmark | 13/13 expected decisions |
 | Scientific benchmark | 20/20 expected decisions, four valid and sixteen corrupted |
 | Existing replay | Preview digest, separate blind key and both measurement locks verified |
 | Typed research example | 34 nodes, 45 edges, one pending patch, one rejected unit change |
 | Synthetic PDF preview | One edited block, zero outside-region pixel differences |
 | Schema export | Three 3.2, one 3.3, three 3.4, four 3.5, two 3.6, two 3.7, two 3.8 and one 3.9 schema |
+
+### Phase 13
+
+The 19 additional tests cover sentence features, active and passive wording, qualifier differences, unit and direction changes, reversal of semantic roles, ranking, abstention, exact quotation offsets, reviewed links and conflicts, stale reports, output protection and advisory-only desk behavior. All ten offline examples passed. Both synthetic numeric claims retrieved their intended table as the sole candidate. Chromium exercised manual selection of a suggested passage, specialist review, graph export, the writing workspace and final download. The self-attested demo passed separately.
+
+The read-only FAIR run used the Phase 11 source hash and all 31 Phase 12 proposals. At a limit of three passages per claim, 27 claims returned candidates and four had none. The 59 claim–passage pairs included 48 with at least one wording or measurement flag and 12 directed links to another proposed claim. All 90 quotation anchors matched the source and the report replayed exactly. No reviewed evidence was added, no external service received text and no human validation occurred. Counts describe retrieval coverage on a development example. Precision, recall and scientific support remain unmeasured.
 
 ### Phase 12
 

@@ -8,6 +8,7 @@ import sys
 from . import (
     access,
     assembly_cli,
+    evidence,
     external_cli,
     paragraph_cli,
     pilot,
@@ -94,6 +95,12 @@ def main(argv=None):
     cmd("extract", "source", "suggestions").add_argument(
         "--quantitative-only", action="store_true"
     )
+    for action in ("evidence", "verify-evidence"):
+        q = cmd(action, "source", "report")
+        q.add_argument("--graph")
+        if action == "evidence":
+            q.add_argument("--span")
+            q.add_argument("--limit", type=int, default=3)
     q = cmd("query", "source", "graph", "report")
     q.add_argument("--start")
     q.add_argument("--depth", type=int, default=1)
@@ -145,6 +152,17 @@ def execute(args, settings):
             args.report, validation.report(args.directory, access.Access(args.accounts))
         )
         return "Saved local self-assessment summary"
+    if args.cmd in ("evidence", "verify-evidence"):
+        g = Graph.read(args.graph) if args.graph else None
+        budgets = {"max_spans": settings.max_spans, "max_chars": settings.max_chars}
+        if args.cmd == "verify-evidence":
+            evidence.verify(args.source, load(args.report), g, **budgets)
+            return "Verified evidence report against source and graph"
+        report = evidence.analyze(
+            args.source, g, span=args.span, limit=args.limit, **budgets
+        )
+        save(args.report, report)
+        return f"{len(report['claims'])} claims analyzed. Candidates require review."
     if args.cmd == "pilot":
         return pilot.run(args, settings)
     if hasattr(args, "assembly_action"):

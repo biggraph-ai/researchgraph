@@ -199,3 +199,15 @@ class Annotation(unittest.TestCase):
         self.assertEqual(
             result["entry"]["annotation"]["claims"][0]["fact"]["unit"], "ms"
         )
+
+    def test_retrieval_is_advisory(self):
+        result = self.act("view")
+        option = result["options"][0]
+        self.assertEqual(option["frame"]["relation"], "define")
+        self.assertEqual(option["candidates"][0]["span"], C)
+        self.assertEqual(result["entry"], {})
+        self.assertEqual(self.app.version, 0)
+        self.submit()
+        decision = self.act("view", tech=True)
+        self.assertEqual(decision["entry"]["status"], "submitted")
+        self.assertIn("flags", decision["checks"][0][0])

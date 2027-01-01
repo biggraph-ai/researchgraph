@@ -6,10 +6,12 @@ from tempfile import TemporaryDirectory
 from typing import get_args
 from uuid import uuid4
 
+from .evidence import Index
 from .graph import Graph, ingest, review_annotations, verify_source
 from .research import extract, fragment, targets
 from .schemas import Category, Evidence, Strict, Text, check
 from .science import SENTENCE, parse, unique_offset
+from .semantics import compare, frame
 from .util import KGECError, digest, fingerprint, load, now, save
 
 
@@ -45,6 +47,7 @@ class Desk:
         self.keys = [n["id"] for n in targets(self.g)]
         if not self.keys or len(self.keys) > max_spans:
             raise KGECError("No reviewable prose or paragraph budget exceeded")
+        self.index = Index(self.g)
         self.suggestions = extract(self.g)["annotations"]
         self.binding = fingerprint(
             [self.g.hash, self.suggestions, access.names, str(self.root.resolve())]
@@ -224,6 +227,20 @@ class Desk:
         elif action != "view":
             raise KGECError("Action unavailable for this role")
         options = self.options(key)
+        for option in options:
+            option["frame"] = frame(option["quote"])
+            if role == "author":
+                option["candidates"] = self.index.search(key, option["quote"])
+        checks = [
+            [
+                {
+                    "span": e["span"],
+                    "flags": compare(frame(c["quote"]), frame(e["quote"])),
+                }
+                for e in c["evidence"]
+            ]
+            for c in entry.get("annotation", {}).get("claims", [])
+        ]
         if data != self.data:
             self.store(self.version + 1, data)
             self.version += 1
@@ -236,6 +253,7 @@ class Desk:
             "role": role,
             "account": self.access.names[role],
             "options": options,
+            "checks": checks,
             "entry": deepcopy(entry),
             "categories": get_args(Category),
             "blocks": self.blocks,

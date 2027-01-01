@@ -1,4 +1,4 @@
-# KGEC Agent 3.12
+# KGEC Agent 3.13
 **Knowledge-Graph-Grounded Editing Compiler** | Python 3.11+ | runnable reference implementation
 
 KGEC treats academic editing as source-bound patch compilation. It keeps domain concepts, claim obligations, evidence/qualification relationships and author-voice preferences separate. No detector score is used to select or generate a rewrite. The result is review-gated, not a formal guarantee of semantic equivalence.
@@ -18,6 +18,31 @@ python -m kgec --help
 
 PDF compilation uses PyMuPDF, NumPy and Nimbus Roman fonts. On Debian/Ubuntu install `fonts-urw-base35`; elsewhere set `KGEC_FONT_DIR` to a folder containing the NimbusRoman Regular, Bold and Italic OTFs. Review PDF layout and fonts before approval. Reserve a new output filename for each compilation.
 
+## Claim analysis and evidence retrieval in 3.13
+
+Run `bash examples/evidence.sh` for the offline retrieval example. To inspect a manuscript before annotation, choose new output paths and run the following.
+
+```sh
+python -m kgec evidence source.md runs/evidence.json --limit 3
+python -m kgec verify-evidence source.md runs/evidence.json
+```
+
+For a reviewed graph, pass the same graph JSON to both commands. The optional span filter focuses on one source block. Omit it to analyze the full reviewed graph.
+
+```sh
+python -m kgec evidence source.md runs/linked.json --graph runs/graph.json --span b:01:01
+python -m kgec verify-evidence source.md runs/linked.json --graph runs/graph.json
+```
+
+The report contains private quotations. Verification recomputes the report against the source and graph. It checks reproducibility, not the truth of a claim or the reviewer's identity. For authenticated annotation provenance use the verified bundle workflow below.
+
+- **Claim analysis** identifies English relation cues, possible subjects and objects, negation, modality, conditions, scope, quantities and citation keys. Unknown roles remain empty. Complex sentences, multiple clauses and abbreviations need manual inspection.
+- **Related passages** ranks sentences from other manuscript blocks. Set a limit of 1–10 per claim. The default is three. The local search uses BM25 with a small vocabulary of related terms and bonuses for shared citation keys and exact measurements. It can return no results. Scores describe retrieval relevance. They are neither probabilities nor approval criteria.
+- **Review flags** draw attention to differences such as changed units, reversed roles and shifts between causality and association. Inspect the original passages before drawing conclusions. A flagged passage may be useful counterevidence. An unflagged passage may be irrelevant.
+- **Claim connections** shows shared evidence, numeric citations, typed concepts and graph-recorded contradictions. In the report, `RELATED_PASSAGE` means a retrieved sentence coincides with another claim. These links stay separate from reviewed graph edges. Claims without a unique source quote appear in `unanchored`.
+
+In the annotation desk, select a claim and expand **Claim analysis**. Choose **Inspect** to read the surrounding source block. **Use passage** copies the exact quote into an editable evidence field. A specialist still reviews the selection. The writing workspace shows **Claim connections** in the research panel. Retrieval runs locally and does not use Pangram, author ratings or external search.
+
 ## Claim annotation and author validation in 3.12
 
 Run the [account setup](#authenticated-local-review-in-311) once. Use the same account file for annotation and writing. These commands use local files and the loopback browser interface. Replace the example source with an authorized manuscript.
@@ -30,7 +55,7 @@ python -m kgec annotate source.md runs/annotations --accounts runs/accounts.json
 
 The pilot and suggestion export are optional. The annotation desk derives its own candidates from the source. English cue rules propose definitions, limitations, hypotheses, methods, recommendations and interpretations. Numeric statements retain their typed facts. Use `extract --quantitative-only` for the earlier measurement-only behavior. No candidate authorizes editing.
 
-1. **Author** — Sign in, read the whole paragraph and select each required sentence. Correct the category or select a manual sentence the rules missed. Choose another source block and paste a unique verbatim evidence quote for each claim. Add further evidence as needed. Send the paragraph for review or keep the original.
+1. **Author** — Sign in, read the whole paragraph and select each required sentence. Correct the category or select a manual sentence the rules missed. Inspect related passages or choose another source block and paste a unique verbatim evidence quote for each claim. Add further evidence as needed. Send the paragraph for review or keep the original.
 2. **Specialist** — Sign in separately and compare each quotation, measurement and evidence passage against the full text. Enter a reason and accept the paragraph or return it for correction. A revised submission needs a new decision.
 3. **Author** — Resolve all returned and pending submissions. Choose **Export reviewed graph**. At least one accepted paragraph is required. Unselected and skipped paragraphs stay unchanged. Stop the annotation server with Ctrl+C. Keep the graph, summary, decisions and authenticated receipt together.
 

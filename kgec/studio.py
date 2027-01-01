@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from . import assembly, compiler, external, subgraphs, technical, validation
 from .config import Settings
+from .evidence import neighborhood
 from .graph import verify_source
 from .schemas import Outline, check
 from .util import KGECError, digest, fingerprint, load, save
@@ -356,6 +357,7 @@ class Studio:
             "nav": nav,
             "key": key,
             "snapshot": w.p,
+            "neighborhood": neighborhood(self.g, w.p["claims"]),
             "feedback": (w.feedback(s) if s else w.brief())
             if w.p["status"] == "READY_TO_DRAFT"
             else "Resolve missing evidence or conflicts in the graph before drafting.",

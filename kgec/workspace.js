@@ -243,6 +243,7 @@ function render() {
       ctx.append(card(n.type + " · " + n.anchor.span, n.text));
   }
   ctx.append(
+    claimConnections(state.neighborhood),
     details("Nodes and relationships", { nodes: p.nodes, edges: p.edges }),
     details("Writing brief", state.feedback),
   );
@@ -651,10 +652,17 @@ function renderDesk() {
     a.append(card("Specialist · " + entry.reviewer, entry.reason));
   const claims = entry.annotation?.claims || [];
   if (!author) {
-    for (const c of claims) {
+    for (const [idx, c] of claims.entries()) {
       const box = card(c.category || "measurement", c.quote);
-      for (const e of c.evidence)
+      box.append(
+        details(
+          "Claim analysis",
+          options.find((o) => o.quote === c.quote).frame,
+        ),
+      );
+      for (const [number, e] of c.evidence.entries())
         box.append(
+          flagsNote(state.checks[idx][number].flags),
           card("Evidence · " + e.span, e.quote),
           details("Read supporting block", blocks[e.span]),
         );
@@ -711,7 +719,9 @@ function renderDesk() {
       prior?.category || option.category,
     );
     const evidence = el("div");
-    fields.append(evidence);
+    fields.append(details("Claim analysis", option.frame));
+    const candidates = el("div");
+    fields.append(candidates, evidence);
     function addEvidence(saved) {
       const group = el("div");
       choose(group, "Evidence block", others, saved?.span || source.value);
@@ -723,6 +733,54 @@ function renderDesk() {
         }),
       );
       evidence.append(group);
+    }
+    candidates.append(
+      el("h3", "Related passages"),
+      el(
+        "p",
+        option.candidates.length
+          ? "Ranked by manuscript overlap. Check each passage in context before using it."
+          : "No close matches. Choose a block manually or keep the original.",
+      ),
+    );
+    for (const hit of option.candidates) {
+      const n = card("Unreviewed · " + hit.span, hit.quote);
+      n.append(
+        el("p", "Shared terms · " + hit.concepts.join(", ")),
+        hit.citations.length
+          ? el("p", "Common citation keys · " + hit.citations.join(", "))
+          : "",
+        hit.same_measurement ? el("p", "Matching value and unit") : "",
+        flagsNote(hit.flags),
+      );
+      const inspect = () => {
+        source.value = hit.span;
+        source.onchange();
+      };
+      n.append(
+        row(
+          button("Inspect", inspect),
+          button("Use passage", () => {
+            inspect();
+            const existing = Array.from(evidence.children);
+            if (
+              existing.some(
+                (g) =>
+                  g.querySelector("select").value === hit.span &&
+                  g.querySelector("input").value === hit.quote,
+              )
+            )
+              return;
+            const blank = existing.find((g) => !g.querySelector("input").value);
+            if (blank) {
+              blank.querySelector("select").value = hit.span;
+              blank.querySelector("input").value = hit.quote;
+            } else addEvidence(hit);
+            dirty = true;
+          }),
+        ),
+      );
+      candidates.append(n);
     }
     if (prior) prior.evidence.forEach(addEvidence);
     else addEvidence();
@@ -775,4 +833,43 @@ function renderDesk() {
     button("Export reviewed graph", () => act("export"), false, !approved),
   );
   if (state.exported) a.append(card("Graph directory", state.exported));
+}
+
+function flagsNote(flags) {
+  return el(
+    "p",
+    flags.length
+      ? "Check differences in " +
+          flags.map((x) => x.replaceAll("_", " ")).join(", ") +
+          "."
+      : "Check meaning and scope manually.",
+  );
+}
+
+function claimConnections(graph) {
+  const box = el("details");
+  box.append(el("summary", "Claim connections"));
+  for (const c of graph.claims) {
+    box.append(card("Claim", c.quote), details("Claim analysis", c.frame));
+    for (const ev of c.linked)
+      box.append(
+        card("Reviewed evidence · " + ev.span, ev.quote),
+        flagsNote(ev.flags),
+      );
+    if (!c.linked.length) box.append(el("p", "No reviewed evidence linked."));
+    for (const link of graph.connections) {
+      if (link.from !== c.id && link.to !== c.id) continue;
+      const peer = link.from === c.id ? link.to : link.from;
+      const title = link.type.replaceAll("_", " ") + " · " + (link.via || peer);
+      box.append(
+        card(
+          title,
+          graph.related[peer] ||
+            graph.claims.find((n) => n.id === peer)?.quote ||
+            peer,
+        ),
+      );
+    }
+  }
+  return box;
 }

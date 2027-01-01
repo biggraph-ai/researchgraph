@@ -1,6 +1,6 @@
-# KGEC 3.12 handoff
+# KGEC 3.13 handoff
 
-Phase 12 builds on 3.11 commit `0e8725b`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
+Phase 13 builds on 3.12 commit `c51d39e`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
 
 ## Reproduce offline
 
@@ -22,6 +22,7 @@ bash examples/writing.sh
 bash examples/technical.sh
 bash examples/pangram.sh
 bash examples/assembly.sh
+bash examples/evidence.sh
 ```
 
 Use new filenames for subsequent runs. The replay creates its own fresh directory. CI runs the offline workflow on Python 3.11 and 3.12. Live model and Pangram APIs remain unverified. Keep uploads opt-in and classifier measurements isolated from generation and acceptance.
@@ -110,6 +111,13 @@ Start `bash examples/workspace.sh` for an interactive synthetic run. See README.
 - `annotate` launches `annotation.Desk` using the local account server. Author selections bind exact evidence in another block. Specialist decisions require a reason. Export authenticates graph, summary and decisions. Open the bundle directory in the writing workspace for verification. Standalone CLI annotations still use self-attested identities.
 - `validation.py` reads the authenticated latest checkpoint and summarizes only consented ratings for current revisions. The ratings remain outside the technical assessment, voice model and approval path. Withdrawal excludes responses from future summaries. Earlier checkpoints still contain private data.
 - `tests/workspace.cjs` now covers the synthetic annotation and writing workflow. Keep test responses separate from human research. No participants have rated the FAIR paper. See TEST_RESULTS.md for coverage and limitations.
+
+## Semantic evidence in 3.13
+
+- `semantics.py` extracts rule-based sentence features and compares qualifications. Synonym groups affect ranking only. The existing science parser supplies exact numeric facts.
+- `evidence.Index` indexes manuscript sentences. `analyze` uses extracted proposals by default or obligations from a supplied reviewed graph. `verify-evidence` recomputes the selected report. Keep all reports private. They can include manuscript text and related claims outside the selected span.
+- `annotation.Desk` supplies candidates to authors and comparison flags for specialist review. The desk still verifies every selected quotation. Never insert a suggestion directly into the reviewed graph. `studio.py` adds a read-only neighborhood for the current claims. These features are separate from signed reviews and compiler inputs.
+- The FAIR pilot measured retrieval coverage only. Independent relevance judgments and real-author participation remain pending.
 
 ## Next phase
 
