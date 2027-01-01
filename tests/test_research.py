@@ -153,7 +153,9 @@ class Research(unittest.TestCase):
         concepts = query(g, kind="concept")["nodes"]
         self.assertEqual(len(concepts), 1)
         self.assertEqual(len(g.inc[concepts[0]["id"]]), 2)
-        self.assertIn(B, {n["id"] for n in g.context(A)["nodes"]})
+        ids = {n["id"] for n in g.context(A)["nodes"]}
+        self.assertIn(concepts[0]["id"], ids)
+        self.assertNotIn(B, ids)
 
     def test_reversed_comparison(self):
         c = "Method A used 10% fewer tokens than Method B under dry conditions [7]."
