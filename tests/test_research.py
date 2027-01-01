@@ -146,6 +146,13 @@ class Research(unittest.TestCase):
             [v for v in r["cases"] if v["expected_accept"] != v["actual_accept"]],
         )
 
+    def test_screening_benchmark(self):
+        from kgec.evaluate import mutations
+
+        r = mutations()["screening"]
+        self.assertEqual(r["total"], 11)
+        self.assertEqual(r["correct"], 11, [c for c in r["cases"] if not c["correct"]])
+
     def test_shared_concept(self):
         self.path.write_text(S + "\n\n" + S.replace("dry", "wet"))
         self.draft = extract(ingest(self.path))

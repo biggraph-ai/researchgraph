@@ -6,6 +6,7 @@ from copy import deepcopy
 
 from .schemas import TechnicalReport, check, check_reviews
 from .science import SENTENCE
+from .semantics import CONDITION
 from .util import KGECError, fingerprint, normalize, now
 
 # Compare lexical cues, leaving interpretation and disposition to the specialist.
@@ -41,6 +42,114 @@ CUES = {
 }
 
 
+CUE_WORD = re.compile("|".join(pattern for pattern, _ in CUES.values()))
+COMPARISON = re.compile(r"[<>≤≥≪≫=≠≈≃~±∝]+")
+NUMBER_WORD = re.compile(
+    r"\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+    r"thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|"
+    r"forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|"
+    r"billions?|dozens?|half|halves|thirds?|quarters?|once|twice|thrice|double[sd]?|"
+    r"tripled?|triples|halved|both|first|second|fourth|fifth)\b"
+)
+TERM = re.compile(r"[^\W\d_][\w]*(?:[-'’.][^\W_]+)*")
+# Grammar words only. Negation, modality, scope and direction have their own cues.
+FUNCTION_WORDS = frozenset(
+    "a an the and or but nor so yet of to in on at by for from with within into onto "
+    "upon over as than that which who whom whose this these those it its they their "
+    "them we our us i is are was were be been being am do does did has have had "
+    "having there here then also thus hence".split()
+)
+OPPOSITE = ("un", "in", "im", "ir", "il", "non", "non-", "dis", "de", "anti", "anti-")
+
+
+def _terms(text):
+    """Content words. Keep case when it can carry meaning, as in mM or DNA."""
+    words = []
+    text = normalize(text)
+    for match in TERM.finditer(text):
+        word = match.group()
+        plain = word.lower()
+        # A capital A inside a sentence is a label, as in Method A.
+        label = word == "A" and not re.search(r"(?:^|[.!?])\s*$", text[: match.start()])
+        if not label and plain in FUNCTION_WORDS or NUMBER_WORD.fullmatch(plain):
+            continue
+        words.append(plain if word[1:] == word[1:].lower() and len(word) > 1 else word)
+    return words
+
+
+def _ordered_terms(text):
+    """Put condition clauses last in their sentence, where moving them is harmless."""
+    words = []
+    for sentence in SENTENCE.findall(normalize(text)):
+        clauses = CONDITION.findall(sentence)
+        words.extend(_terms(CONDITION.sub(",", sentence)))
+        for clause in clauses:
+            words.extend(_terms(clause))
+    return words
+
+
+def _term_findings(source, candidate):
+    a, b = _ordered_terms(source), _ordered_terms(candidate)
+    # Cue words have their own findings. Keep them only for the order check below.
+    removed, added = [
+        [w for w in (x - y).elements() if not CUE_WORD.fullmatch(w)]
+        for x, y in ((Counter(a), Counter(b)), (Counter(b), Counter(a)))
+    ]
+    result = []
+    pairs = [
+        (x, y)
+        for x in removed
+        for y in added
+        if any(x == p + y or y == p + x for p in OPPOSITE)
+    ]
+    if pairs:
+        result.append(
+            _finding(
+                "opposite_term",
+                "Was a term replaced by its opposite?",
+                [x for x, _ in pairs],
+                [y for _, y in pairs],
+            )
+        )
+    if removed or added:
+        result.append(
+            _finding(
+                "changed_terms",
+                "Do the replaced, added or removed words keep the same subject, unit and meaning?",
+                removed,
+                added,
+            )
+        )
+    # Compare the order of the terms both versions share. A swap of roles keeps
+    # every word, so no count-based check can see it.
+    kept = Counter(a) & Counter(b)
+
+    def sequence(words):
+        left = Counter(kept)
+        result = []
+        for word in words:
+            if left[word]:
+                left[word] -= 1
+                result.append(word)
+        return result
+
+    x, y = sequence(a), sequence(b)
+    if x != y:
+        start = next(i for i, (u, v) in enumerate(zip(x, y, strict=True)) if u != v)
+        end = len(x)
+        while x[end - 1] == y[end - 1]:
+            end -= 1
+        result.append(
+            _finding(
+                "reordered_terms",
+                "Do the subject, comparison and object still have the same roles?",
+                [" ".join(x[start:end])],
+                [" ".join(y[start:end])],
+            )
+        )
+    return result
+
+
 def identity(label):
     return " ".join(normalize(label).casefold().split())
 
@@ -73,6 +182,20 @@ def semantic_findings(source, candidate):
             changed = Counter(before) != Counter(after)
         if changed:
             result.append(_finding(code, question, before, after))
+    for code, pattern, question in (
+        (
+            "comparison_operator",
+            COMPARISON,
+            "Did a comparison or significance threshold change?",
+        ),
+        ("number_word", NUMBER_WORD, "Did a number written in words change?"),
+    ):
+        before, after = [
+            pattern.findall(normalize(t).casefold()) for t in (source, candidate)
+        ]
+        if before != after:
+            result.append(_finding(code, question, before, after))
+    result.extend(_term_findings(source, candidate))
     a, b = [len(SENTENCE.findall(t)) for t in (source, candidate)]
     if a != b:
         result.append(
@@ -152,6 +275,10 @@ def _status(statuses):
     )
 
 
+def _record_hash(row):
+    return fingerprint({k: v for k, v in row.items() if k != "record_hash"})
+
+
 def _apply(case, row, authors):
     history = case["history"]
     last = history[-1] if history else None
@@ -159,13 +286,21 @@ def _apply(case, row, authors):
         raise KGECError("Rejected patch requires a new revision")
     if not identity(row["reviewer"]) or identity(row["reviewer"]) in authors:
         raise KGECError("Independent technical reviewer required")
+    if (
+        row["decision"] == "reject"
+        and row["assessment_hash"] != case["assessment_hash"]
+        and row["record_hash"] == _record_hash(row)
+    ):
+        # A rejection outlives changes to the screening questions. It can only block.
+        history.append(row)
+        case["status"] = "REJECTED"
+        return
     if last and last["reviewer"] != row["reviewer"]:
         raise KGECError("Different reviewer on an assigned patch")
     if (
         row["assessment_hash"] != case["assessment_hash"]
         or row["previous_hash"] != (last["record_hash"] if last else None)
-        or row["record_hash"]
-        != fingerprint({k: v for k, v in row.items() if k != "record_hash"})
+        or row["record_hash"] != _record_hash(row)
     ):
         raise KGECError("Stale or altered technical history")
     target = next(
@@ -234,6 +369,24 @@ def replay(g, patches, rows, limit=140000):
         else "NO_PATCHES",
     }
     return deepcopy(check(TechnicalReport, report))
+
+
+def current(g, source, plan, rows, *, max_chars=140000):
+    """Drop decisions made on an outdated assessment. Rejections always stay."""
+    from .compiler import validate_plan
+
+    patches = validate_plan(g, source, plan, max_chars=max_chars)
+    hashes = {
+        p["patch_hash"]: _case(g, p, max_chars)["assessment_hash"]
+        for p in patches.values()
+    }
+    return [
+        r
+        for r in rows
+        if r["version"] != "KGEC-technical-3.7"
+        or r["decision"] == "reject"
+        or hashes.get(r["patch_hash"]) == r["assessment_hash"]
+    ]
 
 
 def assess(g, source, plan, rows=None, *, max_chars=140000):

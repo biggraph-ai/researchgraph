@@ -9,6 +9,7 @@ from kgec.voice import build_profile,measure,rating_summary
 from kgec.pangram import Pangram,lock_text,review_queue,validate
 
 SOURCE="On the held-out tasks, method A used 10% fewer tokens than B under dry conditions [7]; comparable success was not established.\n\nTheorem 1. No changes are permitted here.\n"
+ACK=["source_only","reordered_terms"]
 GOOD="<p>Under dry conditions on the held-out tasks, method A used 10% fewer tokens than B [7]; comparable success was not established.</p>"
 CLAIM={"assertion":"10% fewer tokens under dry conditions; noninferiority unknown","must_contain":["10% fewer tokens","than B","dry conditions","not established"],"must_not_contain":["outperforms"]}
 ANNOT={"b:01:00":{"role":"results","claims":[CLAIM],"links":[{"type":"QUALIFIED_BY","to":"b:01:01"}]}}
@@ -40,7 +41,7 @@ class Fixture(unittest.TestCase):
     with self.assertRaises(KGECError):compile_document(self.g,self.source,self.plan,self.d/"out.txt",a)
  def test_final_approved(self):
     from kgec.technical import decide
-    a=decide(self.g,self.source,self.plan,approvals_for(self.plan,"Alice","author",["b:01:00"]),span="b:01:00",claim="claim:b:01:00:0",reviewer="Bob",decision="approve",quote="10% fewer tokens",reason="Verified the source and qualification.",acknowledge=["source_only"])
+    a=decide(self.g,self.source,self.plan,approvals_for(self.plan,"Alice","author",["b:01:00"]),span="b:01:00",claim="claim:b:01:00:0",reviewer="Bob",decision="approve",quote="10% fewer tokens",reason="Verified the source and qualification.",acknowledge=ACK)
     r=compile_document(self.g,self.source,self.plan,self.d/"out.txt",a)
     self.assertEqual(r["status"],"REVIEW_APPROVED");self.assertIn("Theorem 1.",(self.d/"out.txt").read_text())
     self.assertEqual(self.source.read_text(),SOURCE)

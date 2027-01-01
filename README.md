@@ -225,7 +225,7 @@ python -m kgec technical inspect source.pdf runs/graph.json runs/plan.json runs/
 
 Read the source, candidate, obligations, evidence anchors, citations and connected passages. The Markdown brief is for human review. The JSON report includes exact IDs, typed facts and linked decision history. Keep both private. These commands run locally without a model, classifier or author profile upload.
 
-English lexical checks flag possible shifts in negation, modality, causality, scope, conditions, significance, comparison direction and sentence count. The questions apply to the whole patch and appear for each affected review. They can miss reordered relationships and unsupported paraphrases. Check every assertion yourself. Neither a clean report nor an optional model screen authorizes publication.
+English lexical checks flag possible shifts in negation, modality, causality, scope, conditions, significance, comparison direction and sentence count. They also flag changed comparison signs, numbers written in words, opposites such as effective and ineffective, replaced or added content words, and shared words that appear in a new order. Most wording edits therefore raise at least one question to acknowledge. Moving a condition clause within its sentence does not. The questions apply to the whole patch and appear for each affected review. They cannot tell a harmless synonym from a change of meaning and can still miss unsupported paraphrases. Reviews recorded before these checks were added must be repeated for affected patches. The workspace reopens such a project with those claims pending. Rejections stay in force. Check every assertion yourself. Neither a clean report nor an optional model screen authorizes publication.
 
 ### Record a finding or resolve it
 
@@ -453,7 +453,7 @@ Add an `evidence` array to an individual claim, for example `[{"span":"b:01:03",
 - Typed claim obligations connect to subject and comparator mentions, quantities, units, conditions, citations and evidence. Identical case-sensitive entity names share a concept. The graph rebuilds these nodes and edges from reviewed inputs on load. It does not infer aliases.
 - Conflict checks compare reviewed facts with matching entities, predicate, metric, unit and condition. Opposing directions or differing values with the same baseline create a `CONTRADICTS` edge. These flags require investigation. Different experiments can legitimately disagree. Reverse comparisons use direction only because percentage baselines differ. No unit conversion or general entailment check is performed.
 - A conflict pauses editing in its connected dependency context before generation and during compilation. Resolve it through corrected evidence, annotations or a new source version and regenerate the plan. Guards compare recognized facts and ordered quantity-unit pairs at planning and compilation. Sentences containing multiple recognized measurements must remain unchanged apart from whitespace. Unsupported paraphrases can be rejected, and unsupported scientific changes can escape detection.
-- The mutation report retains the original 13 cases and adds 20 under `scientific`. These fixed fixtures do not estimate performance on real manuscripts.
+- The mutation report retains the original 13 cases and adds 20 under `scientific`. Another 11 under `screening` check that changes the blocking guards accept still raise a reviewer question. These fixed fixtures do not estimate performance on real manuscripts.
 
 ## Migrating to 3.4
 

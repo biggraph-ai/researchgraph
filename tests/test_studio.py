@@ -74,6 +74,32 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(load(folder / "report.json")["status"], "REVIEW_APPROVED")
         self.assertNotIn(TEXT, self.src.read_text())
 
+    def test_reopen_after_screening_update(self):
+        self.submit()
+        self.act("assemble")
+        with patch("kgec.technical._term_findings", return_value=[]):
+            self.review()
+        extra = {"code": "new", "question": "New?", "before": [], "after": []}
+        with patch("kgec.technical._term_findings", return_value=[extra]):
+            self.app = self.open()
+            view = self.act("view")
+            self.assertEqual(view["case"]["status"], "PENDING")
+            self.assertTrue(view["audit"]["paragraphs"][0]["author_approved"])
+            with self.assertRaises(KGECError):
+                self.act("release")
+
+    def test_rejection_survives_screening_update(self):
+        self.submit()
+        self.act("assemble")
+        claim = self.act("view")["case"]["claims"][0]["obligation"]["id"]
+        fields = dict(reviewer="Rae", claim=claim, quote=None, evidence=[])
+        for decision in ("uncertain", "reject"):
+            self.act("technical", decision=decision, reason="No.", acknowledge=[], **fields)
+        extra = {"code": "new", "question": "New?", "before": [], "after": []}
+        with patch("kgec.technical._term_findings", return_value=[extra]):
+            self.app = self.open()
+            self.assertEqual(self.act("view")["case"]["status"], "REJECTED")
+
     def test_stale_tab(self):
         other = self.open()
         self.submit()
