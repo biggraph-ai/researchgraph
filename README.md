@@ -1,4 +1,4 @@
-# KGEC Agent 3.6
+# KGEC Agent 3.7
 **Knowledge-Graph-Grounded Editing Compiler** | Python 3.11+ | runnable reference implementation
 
 KGEC treats academic editing as source-bound patch compilation. It keeps domain concepts, claim obligations, evidence/qualification relationships and author-voice preferences separate. No detector score is used to select or generate a rewrite. The result is review-gated, not a formal guarantee of semantic equivalence.
@@ -15,6 +15,49 @@ python -m kgec --help
 ```
 
 PDF compilation uses PyMuPDF, NumPy and Nimbus Roman fonts. On Debian/Ubuntu install `fonts-urw-base35`; elsewhere set `KGEC_FONT_DIR` to a folder containing the NimbusRoman Regular, Bold and Italic OTFs. Review PDF layout and fonts before approval. Reserve a new output filename for each compilation.
+
+## Independent technical review in 3.7
+
+Run `bash examples/technical.sh` to replay a synthetic review. In the printed directory, compare `open.md` and `resolved.md`. The specialist asks which method supplied the baseline. Compilation stops. The reviewer then verifies the table, records why the 10% decrease is correct and approves the claim. Only synthetic fixtures simulate these decisions.
+
+**Migration.** Final compilation requires a 3.7 technical decision for every obligation on every patch. A blanket technical approval from an earlier version cannot satisfy this gate. Keep the original history for audit. Use the author-only review file for the exact current patches and obtain new technical decisions. A rejection still blocks that patch. Preserve the complete current review list with `--previous` on each subsequent decision, including author review if it happens later.
+
+### Inspect the evidence
+
+After creating a plan and recording the author review, run the following commands with your own filenames. For a specialist reviewing first, omit `--previous` on the initial inspection and first decision.
+
+```sh
+python -m kgec technical brief source.pdf runs/graph.json runs/plan.json runs/technical.md --previous runs/author-review.json
+python -m kgec technical inspect source.pdf runs/graph.json runs/plan.json runs/technical.json --previous runs/author-review.json
+```
+
+Read the source, candidate, obligations, evidence anchors, citations and connected passages. The Markdown brief is for human review. The JSON report includes exact IDs, typed facts and linked decision history. Keep both private. These commands run locally without a model, classifier or author profile upload.
+
+English lexical checks flag possible shifts in negation, modality, causality, scope, conditions, significance, comparison direction and sentence count. The questions apply to the whole patch and appear for each affected review. They can miss reordered relationships and unsupported paraphrases. Check every assertion yourself. Neither a clean report nor an optional model screen authorizes publication.
+
+### Record a finding or resolve it
+
+Use the span and claim IDs in the report. Choose a reviewer independent of the authors. The first technical decision assigns that reviewer to the patch. Record a reason for every decision. Use UTF-8 files to keep private text out of shell history. Inline `--reason` and `--quote` are also available.
+
+```sh
+python -m kgec technical decide source.pdf runs/graph.json runs/plan.json runs/open.json \
+  --previous runs/author-review.json --reviewer Reviewer-ID --span b:01:00 \
+  --claim claim:b:01:00:0 --decision uncertain --reason-file question.txt
+```
+
+After resolving the question, select a unique exact candidate passage and explain the evidence in your own words. The example assumes one linked evidence ID and no automatic flags. Substitute the IDs and findings from your report.
+
+```sh
+python -m kgec technical decide source.pdf runs/graph.json runs/plan.json runs/reviews.json \
+  --previous runs/open.json --reviewer Reviewer-ID --span b:01:00 \
+  --claim claim:b:01:00:0 --decision approve --quote-file passage.txt \
+  --evidence evidence:b:01:03:9:72 --reason-file resolution.txt
+```
+
+- Repeat `--evidence` for every linked evidence ID and `--acknowledge` for each finding code. Explain why each issue is resolved. For a claim without direct evidence, `--acknowledge source_only` explicitly limits review to fidelity to the source. Use uncertainty if supporting evidence is required. This option cannot override missing evidence in a ParaSubgraph.
+- A reviewer may approve directly after inspection or reopen a decision with `uncertain`. Only the latest decision for each claim counts. A rejection is terminal for that patch. Correct the inputs or wording and obtain fresh review for a changed patch.
+- Supply the latest review list to `technical brief` to inspect the updated status. Technical approval and author approval are separate. Compilation rechecks the source and dependencies, rebuilds the findings and verifies the history before rendering. A preview remains unapproved.
+- The review list holds private quotes and notes. Reviewer IDs are self-attested. Hashes detect inconsistent records but cannot authenticate people, prevent deliberate history omission or identify the latest file across forks.
 
 ## Author-led writing in 3.6
 
@@ -180,10 +223,10 @@ python -m kgec brief "$src" "$graph" "$run/new-v2.json" \
 
 - Every required claim and transitive prerequisite needs a reviewed, uniquely anchored evidence quote. A citation or a block-level link alone is insufficient. See [the synthetic example](examples/paragraphs.sh) for the claim-level `evidence` field. A human must assess whether the quote supports the assertion.
 - Required context follows the same graph links as the compiler. Reviewed claims on explicit `DEPENDS_ON` targets become prerequisites. Shared concepts can bring in background context without adding claims to write. Outline cycles are invalid. Source graph cycles are traversed once. The engine rejects contexts over `KGEC_MAX_CHARS` without truncating them.
-- Build saves a diagnostic `REVIEW_REQUIRED` snapshot for missing evidence or connected conflicts. Inspect lists their IDs. Validate and brief refuse that snapshot. Fix the reviewed inputs and rebuild. `READY_TO_DRAFT` permits writing a brief only. Patch review and compilation remain separate.
+- Build saves a diagnostic `REVIEW_REQUIRED` snapshot for missing evidence or connected conflicts. Inspect lists their IDs. Validate and brief refuse that snapshot. Fix the reviewed inputs and rebuild. `READY_TO_DRAFT` permits a brief and a writing session. Patch review and compilation remain separate.
 - Inspect checks internal hashes offline. Validate and brief rebuild against the current source, graph and, for outline entries, the supplied current outline. Impact checks multiple snapshots and reports `INVALIDATED` for stale or unavailable dependencies. These checks run on demand. No background watcher edits saved files.
 - The version hash covers the revision and ordered history of previous hashes. Keep past files for audit. Use `--previous` for the same paragraph and source. Manuscript objectives and preferences carry forward unless replaced. Changing source bytes requires new source review and a fresh history. A disconnected graph change can leave a snapshot valid.
-- Snapshots and briefs contain manuscript text. Keep them private. Graphs, annotation approvals and paragraph snapshots use 3.4. Outlines keep the 3.3 format. Plans and patch review records retain the 3.2 format.
+- Snapshots and briefs contain manuscript text. Keep them private. Graphs, annotation approvals and paragraph snapshots use 3.4. Outlines keep the 3.3 format. Plans and author approvals retain the 3.2 format. Review lists support 3.7 technical decisions.
 
 ## Typed research graph
 
@@ -262,7 +305,11 @@ Inspect `plan.json`. Each patch lists source, context and candidate hashes, dete
 
 ```sh
 python -m kgec review runs/plan.json runs/author-review.json --role author --reviewer Author-ID --span b:01:00 --preference "Prefer explicit conditions beside the result."
-python -m kgec review runs/plan.json runs/reviews.json --previous runs/author-review.json --role technical --reviewer Reviewer-ID --span b:01:00
+```
+
+Follow [Independent technical review](#independent-technical-review-in-37) for each claim. Pass the completed review list to compilation and learning.
+
+```sh
 python -m kgec compile source.pdf runs/graph.json runs/plan.json runs/final.pdf --reviews runs/reviews.json --report runs/report.json
 python -m kgec learn runs/plan.json runs/reviews.json runs/author_memory.json
 ```

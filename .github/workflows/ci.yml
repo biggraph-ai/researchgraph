@@ -31,3 +31,4 @@ jobs:
           bash examples/ingestion.sh
           bash examples/voice.sh
           bash examples/writing.sh
+          bash examples/technical.sh

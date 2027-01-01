@@ -231,25 +231,63 @@ class Integrity(unittest.TestCase):
         args = self.compilation()
         author = self.d / "author"
         both = self.d / "both"
-        for role, name, path, opts in [
-            ("author", "Alice", author, []),
-            ("technical", "Bob", both, ["--previous", author]),
-        ]:
-            self.assertEqual(
-                self.run_cli(
-                    "review",
-                    self.d / "p",
-                    path,
-                    "--span",
-                    A,
-                    "--role",
-                    role,
-                    "--reviewer",
-                    name,
-                    *opts,
-                ),
-                0,
-            )
+        self.assertEqual(
+            self.run_cli(
+                "review",
+                self.d / "p",
+                author,
+                "--span",
+                A,
+                "--role",
+                "author",
+                "--reviewer",
+                "Alice",
+            ),
+            0,
+        )
+        self.assertEqual(
+            self.run_cli(
+                "review",
+                self.d / "p",
+                both,
+                "--span",
+                A,
+                "--role",
+                "technical",
+                "--reviewer",
+                "Bob",
+                "--previous",
+                author,
+            ),
+            2,
+        )
+        self.assertEqual(
+            self.run_cli(
+                "technical",
+                "decide",
+                self.src,
+                self.d / "g",
+                self.d / "p",
+                both,
+                "--span",
+                A,
+                "--claim",
+                "claim:" + A + ":0",
+                "--reviewer",
+                "Bob",
+                "--decision",
+                "approve",
+                "--reason",
+                "Verified source wording",
+                "--quote",
+                "First revised.",
+                "--acknowledge",
+                "source_only",
+                "--previous",
+                author,
+            ),
+            0,
+        )
         self.assertEqual(len(load(author)), 1)
         self.assertEqual(len(load(both)), 2)
         self.assertEqual(

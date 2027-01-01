@@ -1,4 +1,4 @@
-# KGEC 3.6 offline verification
+# KGEC 3.7 offline verification
 
 A fresh locked CPython 3.12.14 environment with Nimbus Roman fonts ran the following checks.
 
@@ -10,14 +10,19 @@ A fresh locked CPython 3.12.14 environment with Nimbus Roman fonts ran the follo
 | Phase 4 suite | 137 passed, zero failures or skips |
 | Phase 5 suite | 156 passed, zero failures or skips |
 | Phase 6 suite | 174 passed, zero failures or skips |
+| Phase 7 suite | 198 passed, zero failures or skips |
 | Original literal benchmark | 13/13 expected decisions |
 | Scientific benchmark | 20/20 expected decisions, four valid and sixteen corrupted |
 | Existing replay | Preview digest, separate blind key and both measurement locks verified |
 | Typed research example | 34 nodes, 45 edges, one pending patch, one rejected unit change |
 | Synthetic PDF preview | One edited block, zero outside-region pixel differences |
-| Schema export | Four 3.2, one 3.3, three 3.4, four 3.5 and two 3.6 schemas |
+| Schema export | Three 3.2, one 3.3, three 3.4, four 3.5, two 3.6 and two 3.7 schemas |
 
-All six offline examples passed. The writing replay saved a draft with a changed percentage and citation, blocked its submission, exported that revision and submitted the corrected text. The unapproved Markdown preview matched the expected document exactly. The README commands also passed with synthetic input supplied to the interactive prompt.
+All seven offline examples passed. The technical review example blocked a synthetic final compile while the denominator was uncertain. It created neither a document nor a publication report on failure. The same specialist then cited the table and resolved the question. The successful compile recorded the review history digest. Both decisions remained visible in the Markdown brief.
+
+The 24 Phase 7 tests exercise semantic cues, anchored evidence and candidate passages, reviewer independence, source-only review, incomplete claim and patch coverage, stale evidence and sources, rejection, uncertainty, reopened decisions, modified histories, preview status, Markdown safety and private file inputs. Existing compilation fixtures now supply claim-level technical decisions. The tests establish enforcement of the review protocol. Human judgment remains necessary for scientific validity.
+
+The writing replay saved a draft with a changed percentage and citation, blocked its submission, exported that revision and submitted the corrected text. The unapproved Markdown preview matched the expected document exactly. During Phase 6 the README commands also passed with synthetic input supplied to the interactive prompt.
 
 The 18 Phase 6 tests cover manuscript and outline workflows, incorrect scientific bindings, feedback, voice scope, tampering, stale contexts, private history, exact author and technical approvals, revision export and CLI output protection. The suite ran locally under CPython 3.12.14.
 

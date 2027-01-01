@@ -431,6 +431,62 @@ class Review(Strict):
     preference: Text | None = None
 
 
+class TechnicalDecision(Strict):
+    version: Literal["KGEC-technical-3.7"]
+    patch_hash: Hash
+    span: SpanId
+    reviewer: Text
+    role: Literal["technical"]
+    decision: Literal["approve", "reject", "uncertain"]
+    timestamp: Time
+    claim: Text
+    reason: Text
+    quote: Text | None
+    evidence: list[Text]
+    acknowledge: list[Text]
+    previous_hash: Hash | None
+    assessment_hash: Hash
+    record_hash: Hash
+
+
+class Finding(Strict):
+    code: Text
+    question: Text
+    before: list[Text]
+    after: list[Text]
+
+
+ReviewStatus = Literal["PENDING", "UNCERTAIN", "REJECTED", "APPROVED"]
+
+
+class ClaimReview(Strict):
+    obligation: Obligation
+    evidence: list[Mention]
+    citations: list[Citation]
+    findings: list[Finding]
+    status: ReviewStatus
+
+
+class PatchReview(Strict):
+    span: SpanId
+    patch_hash: Hash
+    source: Text
+    candidate: Text
+    claims: list[ClaimReview]
+    dependencies: dict[Text, Text]
+    assessment_hash: Hash
+    history: list[TechnicalDecision]
+    status: ReviewStatus
+
+
+class TechnicalReport(Strict):
+    version: Literal["KGEC-technical-report-3.7"] = Field(alias="schema")
+    source_sha256: Hash
+    reviews_hash: Hash
+    patches: list[PatchReview]
+    status: ReviewStatus | Literal["NO_PATCHES"]
+
+
 def check(model, data):
     try:
         TypeAdapter(model).validate_python(data, strict=True)
@@ -475,7 +531,7 @@ def check_plan(data):
 
 
 def check_reviews(rows):
-    check(list[Review], rows)
+    check(list[Review | TechnicalDecision], rows)
     for row in rows:
         if "preference" in row and (
             row["role"] != "author"
@@ -503,12 +559,15 @@ if __name__ == "__main__":
         "approval": Approval,
         "graph": GraphData,
         "plan": Plan,
-        "reviews": list[Review],
+        "reviews": list[Review | TechnicalDecision],
+        "technical": TechnicalReport,
         "outline": Outline,
         "paragraph": ParaSubgraph,
     }.items():
         data = TypeAdapter(model).json_schema()
         version = {
+            "reviews": "3.7",
+            "technical": "3.7",
             "writing": "3.6",
             "outline-draft": "3.6",
             "corpus": "3.5",

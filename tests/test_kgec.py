@@ -39,7 +39,8 @@ class Fixture(unittest.TestCase):
     a=approvals_for(self.plan,"same","author",["b:01:00"])+approvals_for(self.plan,"same","technical",["b:01:00"])
     with self.assertRaises(KGECError):compile_document(self.g,self.source,self.plan,self.d/"out.txt",a)
  def test_final_approved(self):
-    a=approvals_for(self.plan,"Alice","author",["b:01:00"])+approvals_for(self.plan,"Bob","technical",["b:01:00"])
+    from kgec.technical import decide
+    a=decide(self.g,self.source,self.plan,approvals_for(self.plan,"Alice","author",["b:01:00"]),span="b:01:00",claim="claim:b:01:00:0",reviewer="Bob",decision="approve",quote="10% fewer tokens",reason="Verified the source and qualification.",acknowledge=["source_only"])
     r=compile_document(self.g,self.source,self.plan,self.d/"out.txt",a)
     self.assertEqual(r["status"],"REVIEW_APPROVED");self.assertIn("Theorem 1.",(self.d/"out.txt").read_text())
     self.assertEqual(self.source.read_text(),SOURCE)

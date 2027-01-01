@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import paragraph_cli, voice_cli, writing_cli
+from . import paragraph_cli, technical_cli, voice_cli, writing_cli
 from .compiler import approvals_for, compile_document, plan, validate_plan
 from .config import Settings
 from .evaluate import blind_pairs, compare_measurements, mutations
@@ -30,6 +30,7 @@ def main(argv=None):
     paragraph_cli.register(sub)
     voice_cli.register(sub)
     writing_cli.register(sub)
+    technical_cli.register(sub)
 
     def cmd(n, *args):
         q = sub.add_parser(n)
@@ -107,6 +108,8 @@ def main(argv=None):
 
 
 def execute(args, settings):
+    if hasattr(args, "technical_action"):
+        return technical_cli.execute(args, settings)
     if hasattr(args, "writing_action"):
         return writing_cli.execute(args, settings)
     if hasattr(args, "voice_action"):
@@ -195,6 +198,10 @@ def execute(args, settings):
         save(args.plan, data)
         return f"{len(data['patches'])} patches pending human review"
     elif args.cmd == "review":
+        if args.role == "technical" and args.decision == "approve":
+            raise KGECError(
+                "Use technical inspect and technical decide to approve individual claims"
+            )
         data = load(args.plan)
         existing = check_reviews(load(args.previous)) if args.previous else []
         records = approvals_for(
@@ -221,6 +228,7 @@ def execute(args, settings):
             load(args.reviews) if args.reviews else [],
             args.preview,
             settings.font_dir,
+            max_chars=settings.max_chars,
         )
         save(args.report, result)
         return result["status"] + " " + result["sha256"]

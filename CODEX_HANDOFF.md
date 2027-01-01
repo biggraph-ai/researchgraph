@@ -1,6 +1,6 @@
-# KGEC 3.6 handoff
+# KGEC 3.7 handoff
 
-Phase 6 builds on 3.5 commit `98fd683`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
+Phase 7 builds on 3.6 commit `c29d585`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
 
 ## Reproduce offline
 
@@ -18,6 +18,7 @@ bash examples/paragraphs.sh
 bash examples/ingestion.sh
 bash examples/voice.sh
 bash examples/writing.sh
+bash examples/technical.sh
 ```
 
 Use new filenames for subsequent runs. The replay creates its own fresh directory. CI runs the offline workflow on Python 3.11 and 3.12. Live model and Pangram APIs remain unverified. Keep uploads opt-in and classifier measurements isolated from generation and acceptance.
@@ -62,6 +63,13 @@ Use new filenames for subsequent runs. The replay creates its own fresh director
 - An outline draft carries direct claim IDs and a revision reference. It has no target span and cannot be compiled. Numeric and literal checks leave coverage and scientific interpretation to reviewers.
 - Keep writing local. No provider or classifier participates. See examples/writing.sh for the failed submission, corrected revision and unapproved preview.
 
+## Independent technical review
+
+- Use `technical inspect` or `technical brief` on an exact plan. `technical decide` appends one claim decision to the review list. Preserve the full latest list via `--previous`. Legacy technical approvals must be redone. Author approvals retain their existing format.
+- `technical.py` generates local screening questions and replays the per-patch history. Each approval needs a unique candidate quote, a rationale, all linked evidence IDs and every applicable finding code. Missing direct evidence requires explicit source-only acknowledgment. The same independent specialist resolves open questions. Any rejection blocks the patch.
+- `compile_document` revalidates the plan and review history. Technical status covers the claim decisions. Final rendering still requires separate author approval. A preview confers no approval. Local files and self-attested labels cannot guarantee identity or history completeness.
+- `examples/technical.sh` demonstrates a blocked compile, an evidence-based resolution and a synthetic final compile. The engine operates on manuscript patches. Outline drafts still require assembly before patch review.
+
 ## Next phase
 
-Extend independent technical review with evidence-linked findings, explicit uncertainty, reviewer identity and resolution history. Preserve exact patch binding, both approval gates and the separate external measurement channel.
+Keep external measurement isolated from editing. Extend the locked-text evaluation workflow with explicit consent, provider capability checks, usage limits and auditable results. Preserve the independent author and technical gates.

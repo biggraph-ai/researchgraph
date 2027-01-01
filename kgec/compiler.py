@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from . import technical
 from .graph import verify_source
 from .guards import test
 from .ingestion import safe_candidate
@@ -230,7 +231,15 @@ def validate_plan(g, source, plan_doc):
 
 
 def compile_document(
-    g, source, plan_doc, output, approvals=(), preview=False, font_dir=None
+    g,
+    source,
+    plan_doc,
+    output,
+    approvals=(),
+    preview=False,
+    font_dir=None,
+    *,
+    max_chars=140000,
 ):
     if Path(source).resolve() == Path(output).resolve():
         raise KGECError("Cannot overwrite source")
@@ -241,7 +250,12 @@ def compile_document(
         raise KGECError("Output already exists; choose a new filename")
     patches = validate_plan(g, source, plan_doc)
     approvals = check_reviews([] if approvals == () else approvals)
+    assessment = technical.replay(g, patches, approvals, max_chars)
     if not preview:
+        if patches and assessment["status"] != "APPROVED":
+            raise KGECError(
+                "Every claim needs independent technical approval. Run technical inspect."
+            )
         for p in patches.values():
             records = [
                 a
@@ -290,6 +304,11 @@ def compile_document(
             "graph_sha256": g.hash,
             "patches": len(patches),
             "semantic_equivalence": "Not formally proven; independent author and specialist review required.",
+            "technical_review": {
+                "status": assessment["status"],
+                "reviews_hash": assessment["reviews_hash"],
+                "assessment_hash": fingerprint(assessment),
+            },
             "plan_hash": fingerprint(plan_doc),
             "created": now(),
         }

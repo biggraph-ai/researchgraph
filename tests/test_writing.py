@@ -9,6 +9,7 @@ from kgec.compiler import approvals_for, compile_document, validate_plan
 from kgec.graph import ingest, review_annotations
 from kgec.research import extract
 from kgec.subgraphs import build
+from kgec.technical import decide
 from kgec.util import KGECError, fingerprint, load, save
 from kgec.voice import build_profile
 from kgec.writing import Workspace
@@ -160,7 +161,19 @@ class Writing(unittest.TestCase):
         self.assertEqual(plan["patches"][0]["writing"]["author_id"], "alice")
         output = self.root / "result.md"
         auth = approvals_for(plan, "alice", "author", [A])
-        tech = approvals_for(plan, "tech", "technical", [A])
+        tech = decide(
+            self.g,
+            self.src,
+            plan,
+            [],
+            span=A,
+            claim="claim:" + A + ":0",
+            reviewer="tech",
+            decision="approve",
+            reason="Verified the trial counts and scope.",
+            quote=GOOD,
+            evidence=["evidence:b:01:03:9:72"],
+        )
         with self.assertRaises(KGECError):
             approvals_for(plan, "bob", "author", [A])
         for approvals in ([], auth, tech):
@@ -231,8 +244,18 @@ class Writing(unittest.TestCase):
 
     def test_forged_review_label(self):
         plan = self.w.submit(self.w.draft(self.s, GOOD))
-        records = approvals_for(plan, "alice", "author", [A]) + approvals_for(
-            plan, "tech", "technical", [A]
+        records = decide(
+            self.g,
+            self.src,
+            plan,
+            approvals_for(plan, "alice", "author", [A]),
+            span=A,
+            claim="claim:" + A + ":0",
+            reviewer="tech",
+            decision="approve",
+            reason="Verified the trial counts and scope.",
+            quote=GOOD,
+            evidence=["evidence:b:01:03:9:72"],
         )
         records[0]["reviewer"] = "bob"
         with self.assertRaises(KGECError):

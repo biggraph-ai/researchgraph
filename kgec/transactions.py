@@ -9,6 +9,9 @@ from .util import KGECError
 
 # Ordered by publication. The document is the commit point for compilation.
 OUTPUTS = {
+    "technical brief": ("output",),
+    "technical inspect": ("output",),
+    "technical decide": ("output",),
     "write export": ("output",),
     "write start": ("brief", "output"),
     "write draft": ("output",),
