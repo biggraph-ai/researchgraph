@@ -43,7 +43,11 @@ def blind_pairs(graph, plan_doc, seed=42):
     pairs = []
     key = []
     for p in plan_doc["patches"]:
-        source = graph.nodes[p["span"]]["text"]
+        source = (
+            p["outline_context"]["source"]
+            if "outline_context" in p
+            else graph.nodes[p["span"]]["text"]
+        )
         arr = [("source", source), ("candidate", p["text"])]
         rng.shuffle(arr)
         i = fingerprint({"span": p["span"], "patch": p["patch_hash"]})[:16]

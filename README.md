@@ -1,4 +1,4 @@
-# KGEC Agent 3.8
+# KGEC Agent 3.9
 **Knowledge-Graph-Grounded Editing Compiler** | Python 3.11+ | runnable reference implementation
 
 KGEC treats academic editing as source-bound patch compilation. It keeps domain concepts, claim obligations, evidence/qualification relationships and author-voice preferences separate. No detector score is used to select or generate a rewrite. The result is review-gated, not a formal guarantee of semantic equivalence.
@@ -17,6 +17,27 @@ python -m kgec --help
 ```
 
 PDF compilation uses PyMuPDF, NumPy and Nimbus Roman fonts. On Debian/Ubuntu install `fonts-urw-base35`; elsewhere set `KGEC_FONT_DIR` to a folder containing the NimbusRoman Regular, Bold and Italic OTFs. Review PDF layout and fonts before approval. Reserve a new output filename for each compilation.
+
+## Manuscript assembly and reconstruction in 3.9
+
+Run `bash examples/assembly.sh` for an offline walkthrough with synthetic submissions and simulated approvals. It prints a fresh run directory. To repeat the manuscript steps, set `run` to that directory and choose unused filenames.
+
+```sh
+src=examples/paragraphs.md
+python -m kgec assembly build "$src" "$run/graph.json" "$run/my-plan.json" \
+  --item "$run/2-snapshot.json" "$run/2-session.json" "$run/2-plan.json" \
+  --item "$run/1-snapshot.json" "$run/1-session.json" "$run/1-plan.json"
+python -m kgec assembly inspect "$src" "$run/graph.json" "$run/my-plan.json" \
+  --reviews "$run/1-reviews.json" --reviews "$run/2-reviews.json" --report "$run/my-audit.json"
+python -m kgec compile "$src" "$run/graph.json" "$run/my-plan.json" "$run/my-final.md" \
+  --reviews "$run/1-reviews.json" --reviews "$run/2-reviews.json" --report "$run/my-report.json"
+```
+
+**Existing manuscript.** Supply each ParaSubgraph snapshot, saved writing session and matching latest submission together. KGEC restores source order, edits only selected spans and keeps the original format (Markdown, text, LaTeX, DOCX or PDF). Unchanged patches retain their approval hashes. Pass each independent review history once. If a file already includes earlier decisions, use only the cumulative file.
+
+**New document.** Build with `--outline examples/outline.json --format docx` and one outline snapshot, session and submitted outline draft per paragraph. Use the same outline that generated the snapshots. Prerequisites must appear first in the outline. Inspect without reviews to find the new review targets (`b:00:01`, `b:00:02`, …). Follow the author and technical review steps below with the assembly as the plan. Changes to a prerequisite invalidate dependent approvals. Choose Markdown (default), TXT, DOCX or TeX before review. Output includes section headings and submitted prose. It does not import figures, tables or bibliography files from the evidence source. Typeset TeX separately and check the layout.
+
+**Before release.** Check the audit for `READY_TO_COMPILE`, paragraph revisions, claims, reviewers and retained spans. Final compilation checks both approvals again and embeds the audit in its report. Keep sessions, plans and reports private. For optional external evaluation of outline prose, use `write lock` on the individual session.
 
 ## Independent technical review in 3.7
 
@@ -91,7 +112,7 @@ python -m kgec write submit "${context[@]}" "$run/my-v2.json" --output "$run/my-
 - **Context.** Repeat any `--profile`, `--memory`, `--exclude-document` and `--outline` options consistently. Every operation rechecks the current source, snapshot, dependencies, author and effective profile. After a context change, inspect the new brief and start a fresh session. Existing session files retain your prose. Hashes detect inconsistencies but provide no authentication or global record of the latest file.
 - **Feedback.** The Markdown report compares revisions, flags failed checks against the original evidence and includes the brief. Style observations and terminology are optional. Submission reruns checks even if feedback was skipped. Human reviewers must assess claim coverage, meaning and unsupported additions.
 - **Manuscript submission.** A changed, checked paragraph becomes a single pending patch with its revision, author and session hashes. Follow the review and compilation steps below with the session author ID and a separate technical reviewer. Saving, exporting and submitting grant no approvals. Previous drafts stay out of the plan.
-- **Outline submission.** Use a snapshot built from a reviewed outline and pass the current outline each time. KGEC checks the draft against direct claim excerpts in order. Prerequisites remain context. Reordering or paraphrasing can trigger conservative checks. The output is a pending outline draft for human review. Insertion into a manuscript is a later assembly step.
+- **Outline submission.** Use a snapshot built from a reviewed outline and pass the current outline each time. KGEC checks the draft against direct claim excerpts in order. Prerequisites remain context. Reordering or paraphrasing can trigger conservative checks. The output is a pending outline draft for human review. Use the 3.9 assembly workflow to combine these drafts for review.
 - **Privacy.** These commands run locally without model or classifier calls. Session files, exported text, terminal output and reports can contain private writing. Keep them out of Git. Reviewer and author labels are self-attested.
 
 ## Author voice and preferences in 3.5

@@ -88,8 +88,17 @@ def semantic_findings(source, candidate):
 
 def _case(g, patch, limit):
     span = patch["span"]
-    source = g.nodes[span]["text"]
-    ctx = g.editing_context(span, limit)
+    if "outline_context" in patch:
+        source = patch["outline_context"]["source"]
+        dependencies = patch["outline_context"]["dependencies"]
+    else:
+        source = g.nodes[span]["text"]
+        ctx = g.editing_context(span, limit)
+        dependencies = {
+            n["id"]: n["text"]
+            for n in ctx["nodes"]
+            if n["type"] == "source_block" and n["id"] != span
+        }
     flags = semantic_findings(source, patch["text"])
     claims = []
     for cid in patch["obligations"]:
@@ -127,11 +136,7 @@ def _case(g, patch, limit):
         "source": source,
         "candidate": patch["text"],
         "claims": claims,
-        "dependencies": {
-            n["id"]: n["text"]
-            for n in ctx["nodes"]
-            if n["type"] == "source_block" and n["id"] != span
-        },
+        "dependencies": dependencies,
     }
     return {
         **case,
@@ -235,7 +240,10 @@ def assess(g, source, plan, rows=None, *, max_chars=140000):
     from .compiler import validate_plan
 
     return replay(
-        g, validate_plan(g, source, plan), [] if rows is None else rows, max_chars
+        g,
+        validate_plan(g, source, plan, max_chars=max_chars),
+        [] if rows is None else rows,
+        max_chars,
     )
 
 
@@ -257,7 +265,7 @@ def decide(
 ):
     from .compiler import validate_plan
 
-    patches = validate_plan(g, source, plan)
+    patches = validate_plan(g, source, plan, max_chars=max_chars)
     report = replay(g, patches, rows, max_chars)
     case = next((c for c in report["patches"] if c["span"] == span), None)
     if not case or case["status"] == "REJECTED":

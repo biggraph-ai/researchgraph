@@ -5,7 +5,14 @@ from __future__ import annotations
 import argparse
 import sys
 
-from . import external_cli, paragraph_cli, technical_cli, voice_cli, writing_cli
+from . import (
+    assembly_cli,
+    external_cli,
+    paragraph_cli,
+    technical_cli,
+    voice_cli,
+    writing_cli,
+)
 from .compiler import approvals_for, compile_document, plan, validate_plan
 from .config import Settings
 from .evaluate import blind_pairs, mutations
@@ -26,6 +33,7 @@ def main(argv=None):
     )
     sub = p.add_subparsers(dest="cmd", required=True)
 
+    assembly_cli.register(sub)
     paragraph_cli.register(sub)
     voice_cli.register(sub)
     writing_cli.register(sub)
@@ -64,7 +72,7 @@ def main(argv=None):
     q.add_argument("--preference")
     q.add_argument("--previous")
     q = cmd("compile", "source", "graph", "plan", "output")
-    q.add_argument("--reviews")
+    q.add_argument("--reviews", action="append")
     q.add_argument("--preview", action="store_true")
     q.add_argument("--report", required=True)
     q = cmd("lock", "source", "graph", "plan", "manifest")
@@ -110,6 +118,8 @@ def main(argv=None):
 
 
 def execute(args, settings):
+    if hasattr(args, "assembly_action"):
+        return assembly_cli.execute(args, settings)
     if hasattr(args, "technical_action"):
         return technical_cli.execute(args, settings)
     if hasattr(args, "writing_action"):
@@ -227,7 +237,7 @@ def execute(args, settings):
             args.source,
             load(args.plan),
             args.output,
-            load(args.reviews) if args.reviews else [],
+            assembly_cli.reviews(args.reviews),
             args.preview,
             settings.font_dir,
             max_chars=settings.max_chars,
@@ -238,6 +248,8 @@ def execute(args, settings):
         g = Graph.read(args.graph)
         plan_doc = load(args.plan)
         patches = validate_plan(g, args.source, plan_doc)
+        if plan_doc.get("outline"):
+            raise KGECError("Use write lock for individual outline paragraphs")
         selected = set(args.span or [])
         spans = [
             (

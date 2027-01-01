@@ -33,3 +33,4 @@ jobs:
           bash examples/writing.sh
           bash examples/technical.sh
           bash examples/pangram.sh
+          bash examples/assembly.sh

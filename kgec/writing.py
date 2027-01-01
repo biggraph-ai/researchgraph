@@ -120,10 +120,14 @@ class Workspace:
             )
 
     def validate(self, session):
-        check(WritingSession, session)
-        _verify(session, "session_hash")
+        self.validate_history(session)
         if any(session[key] != v for key, v in self._context().items()):
             raise KGECError("Session author, paragraph or voice context changed")
+
+    def validate_history(self, session):
+        """Verify a saved revision chain without reopening the author's corpus."""
+        check(WritingSession, session)
+        _verify(session, "session_hash")
         parent = self._root(session)
         for i, row in enumerate(session["revisions"], 1):
             self._paragraph(row["text"])
@@ -264,14 +268,7 @@ class Workspace:
         if failed:
             raise KGECError("Resolve draft checks before review. Run write feedback.")
         row = session["revisions"][-1]
-        origin = {
-            "author_id": self.author,
-            "paragraph_hash": self.p["version_hash"],
-            "session_hash": session["session_hash"],
-            "revision_hash": row["revision_hash"],
-            "number": row["number"],
-            "text_sha256": digest(row["text"]),
-        }
+        origin = self.reference(session)
         sid = self.p["span"]
         if not sid:
             return check(
@@ -300,3 +297,14 @@ class Workspace:
             raise KGECError("The draft cannot be submitted unchanged")
         compiler.validate_plan(self.g, self.source, plan)
         return plan
+
+    def reference(self, session):
+        row = session["revisions"][-1]
+        return {
+            "author_id": self.author,
+            "paragraph_hash": self.p["version_hash"],
+            "session_hash": session["session_hash"],
+            "revision_hash": row["revision_hash"],
+            "number": row["number"],
+            "text_sha256": digest(row["text"]),
+        }

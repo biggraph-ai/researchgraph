@@ -191,6 +191,10 @@ def build(
         ):
             raise KGECError("Revision belongs to a different source or paragraph")
         history = [*previous["history"], previous["version_hash"]]
+    return versioned(data, history)
+
+
+def versioned(data, history):
     data.update(
         dependency_hash=fingerprint(data), history=history, revision=len(history) + 1
     )
@@ -255,6 +259,11 @@ def _current(g, p, outline, max_chars):
 
 def validate(g, source, p, *, outline=None, max_chars=140000):
     verify_source(g, source)
+    return validate_snapshot(g, p, outline=outline, max_chars=max_chars)
+
+
+def validate_snapshot(g, p, *, outline=None, max_chars=140000):
+    """Check a snapshot against a graph whose source was already verified."""
     inspect(p)
     _current(g, p, outline, max_chars)
     if p["status"] != "READY_TO_DRAFT":

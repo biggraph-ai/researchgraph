@@ -193,11 +193,17 @@ def approvals_for(plan_doc, reviewer, role, ids, decision="approve"):
     )
 
 
-def validate_plan(g, source, plan_doc):
+def validate_plan(g, source, plan_doc, *, max_chars=140000):
     verify_source(g, source)
     check_plan(plan_doc)
     if plan_doc["source_sha256"] != g.raw["source_sha256"]:
         raise KGECError("Stale source")
+    if "assembly_hash" in plan_doc:
+        from .assembly import validate
+
+        validate(g, plan_doc, max_chars)
+        if plan_doc["outline"] is not None:
+            return {p["span"]: p for p in plan_doc["patches"]}
     # Graph identifiers are checked per patch through exact dependency fingerprints, rather
     # than invalidating unrelated approvals simply because an unrelated node was changed.
     valid = {}
@@ -207,7 +213,7 @@ def validate_plan(g, source, plan_doc):
             raise KGECError("Missing or duplicate patch span")
         if s.get("policy") != "EDIT_CANDIDATE" or s.get("protected", False):
             raise KGECError("Attempt to edit protected content")
-        ctx = g.editing_context(s["id"])
+        ctx = g.editing_context(s["id"], max_chars)
         if (
             p["source_sha256"] != g.raw["source_sha256"]
             or p["span_sha256"] != s["sha256"]
@@ -243,12 +249,17 @@ def compile_document(
 ):
     if Path(source).resolve() == Path(output).resolve():
         raise KGECError("Cannot overwrite source")
-    if Path(source).suffix.lower() != Path(output).suffix.lower():
-        raise KGECError("Output type must match input")
     # Avoid clobbering a previously approved document.
     if Path(output).exists():
         raise KGECError("Output already exists; choose a new filename")
-    patches = validate_plan(g, source, plan_doc)
+    patches = validate_plan(g, source, plan_doc, max_chars=max_chars)
+    expected = (
+        "." + plan_doc["format"]
+        if plan_doc.get("outline")
+        else Path(source).suffix.lower()
+    )
+    if expected != Path(output).suffix.lower():
+        raise KGECError("Output extension must match the target format " + expected)
     approvals = check_reviews([] if approvals == () else approvals)
     assessment = technical.replay(g, patches, approvals, max_chars)
     if not preview:
@@ -292,11 +303,16 @@ def compile_document(
     snapshot = Path(source).read_bytes()
     if digest(snapshot) != g.raw["source_sha256"]:
         raise KGECError("Source changed before rendering")
-    result = (
-        pdf_output(snapshot, output, g.spans, patches, font_dir)
-        if Path(source).suffix.lower() == ".pdf"
-        else text_output(snapshot, output, g.spans, patches)
-    )
+    if plan_doc.get("outline"):
+        from .reconstruct import render
+
+        result = render(plan_doc, output)
+    else:
+        result = (
+            pdf_output(snapshot, output, g.spans, patches, font_dir)
+            if Path(source).suffix.lower() == ".pdf"
+            else text_output(snapshot, output, g.spans, patches)
+        )
     result.update(
         {
             "status": "UNAPPROVED_PREVIEW" if preview else "REVIEW_APPROVED",
@@ -313,4 +329,8 @@ def compile_document(
             "created": now(),
         }
     )
+    if "assembly_hash" in plan_doc:
+        from .assembly import audit
+
+        result["assembly"] = audit(g, plan_doc, approvals, assessment)
     return result

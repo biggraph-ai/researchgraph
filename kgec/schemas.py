@@ -420,6 +420,35 @@ class Plan(Strict):
     created: Time
 
 
+class AssemblyItem(Strict):
+    paragraph_id: Text
+    objective: Text
+    preferences: list[Text]
+    history: list[Hash]
+    revision_hashes: list[Hash]
+
+
+class OutlineContext(Strict):
+    source: Text
+    dependencies: dict[Text, Text]
+
+
+class OutlinePatch(Patch):
+    outline_context: OutlineContext
+
+
+class Assembly(Strict):
+    version: Literal["KGEC-assembly-3.9"] = Field(alias="schema")
+    source_sha256: Hash
+    graph_sha256: Hash
+    format: Literal["txt", "md", "tex", "docx", "pdf"]
+    outline: Outline | None
+    items: list[AssemblyItem] = Field(min_length=1)
+    patches: list[Patch | OutlinePatch] = Field(min_length=1)
+    decisions: list[Decision]
+    assembly_hash: Hash
+
+
 class Review(Strict):
     version: Literal["KGEC-review-3.2"]
     patch_hash: Hash
@@ -499,7 +528,14 @@ def check(model, data):
 
 
 def check_plan(data):
-    check(Plan, data)
+    assembled = isinstance(data, dict) and data.get("schema") == "KGEC-assembly-3.9"
+    check(Assembly if assembled else Plan, data)
+    if assembled and (
+        len(data["items"]) != len(data["patches"])
+        or data["assembly_hash"]
+        != fingerprint({k: v for k, v in data.items() if k != "assembly_hash"})
+    ):
+        raise KGECError("Assembly changed")
     expected = []
     for p in data["patches"]:
         origin = p.get("writing")
@@ -510,7 +546,8 @@ def check_plan(data):
             raise KGECError("Writing provenance mismatch")
         voice = p["voice_measure"]
         if (
-            voice.get("profile_hash")
+            not assembled
+            and voice.get("profile_hash")
             and voice["profile_hash"] != data["profile_sha256"]
         ):
             raise KGECError("Voice profile mismatch")
@@ -561,6 +598,7 @@ if __name__ == "__main__":
         "suggestions": Suggestions,
         "approval": Approval,
         "graph": GraphData,
+        "assembly": Assembly,
         "plan": Plan,
         "reviews": list[Review | TechnicalDecision],
         "technical": TechnicalReport,
@@ -569,6 +607,7 @@ if __name__ == "__main__":
     }.items():
         data = TypeAdapter(model).json_schema()
         version = {
+            "assembly": "3.9",
             "lock": "3.8",
             "external": "3.8",
             "reviews": "3.7",

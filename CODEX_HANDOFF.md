@@ -1,6 +1,6 @@
-# KGEC 3.8 handoff
+# KGEC 3.9 handoff
 
-Phase 8 builds on 3.7 commit `d869a0e`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
+Phase 9 builds on 3.8 commit `2fca98c`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
 
 ## Reproduce offline
 
@@ -20,6 +20,7 @@ bash examples/voice.sh
 bash examples/writing.sh
 bash examples/technical.sh
 bash examples/pangram.sh
+bash examples/assembly.sh
 ```
 
 Use new filenames for subsequent runs. The replay creates its own fresh directory. CI runs the offline workflow on Python 3.11 and 3.12. Live model and Pangram APIs remain unverified. Keep uploads opt-in and classifier measurements isolated from generation and acceptance.
@@ -61,7 +62,7 @@ Use new filenames for subsequent runs. The replay creates its own fresh director
 
 - `writing.py` validates paragraph and profile dependencies, links revision hashes, renders feedback and submits one exact author draft. `writing_cli.py` supports prompt and file input, export and fresh transactional outputs. Run `python -m kgec write --help`.
 - The 3.6 session holds all local revisions. The 3.2 plan accepts an optional writing reference inside each patch hash. Approval and compilation check the author label. The independent technical approval is still required. Hashes are unsigned, and an earlier file can be used to fork a session.
-- An outline draft carries direct claim IDs and a revision reference. It has no target span and cannot be compiled. Numeric and literal checks leave coverage and scientific interpretation to reviewers.
+- An outline draft carries direct claim IDs and a revision reference. It has no target span and requires assembly before compilation. Numeric and literal checks leave coverage and scientific interpretation to reviewers.
 - Keep writing local. No provider or classifier participates. See examples/writing.sh for the failed submission, corrected revision and unapproved preview.
 
 ## Independent technical review
@@ -78,6 +79,13 @@ Use new filenames for subsequent runs. The replay creates its own fresh director
 - `pangram-check`, `pangram-import`, `pangram-brief` and `compare` are offline. The synthetic demonstration uses imported fixtures. Live use needs a key, explicit consent, the exact lock hash and sufficient credit. Never retry ambiguous submissions automatically. Retain the reservation and task receipt even on report rollback.
 - Classifier outputs are isolated from the editor and acceptance gates. No authorship claims. Keep locks, raw responses, receipts and reports private.
 
+## Manuscript assembly
+
+- `assembly.build` verifies submitted revisions against the supplied writing sessions and snapshots. Keep those inputs for independent replay. The plan records revision hashes and selected text without the earlier drafts or private reference corpus.
+- `compiler.validate_plan` rechecks the source, context and order. Existing manuscript patches keep their hashes. Outline review slots use page zero and bind the output format and prerequisite patches. They never modify the evidence graph.
+- `assembly inspect` replays review histories. Final compilation requires author and independent technical approval for each patch. Existing documents use the source renderers. `reconstruct.py` verifies the structure of newly generated Markdown, TXT, TeX and DOCX. The CLI never runs TeX.
+- `examples/assembly.sh` exercises both paths with synthetic decisions. Reviewer names remain self-attested. Inspect final layout and scientific meaning manually.
+
 ## Next phase
 
-Connect reviewed paragraphs into a manuscript assembly workflow. Preserve source order, outline prerequisites, technical decisions, revision provenance and final layout checks. Keep external evaluation optional and independent.
+Pilot the complete workflow in a local author and reviewer interface. Prioritize authenticated review records, invalidation notices and side-by-side layout inspection. Keep external evaluation optional and separate from release decisions.
