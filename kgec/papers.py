@@ -1,0 +1,612 @@
+"""One private paper store per user: immutable sources, append-only edits and pins."""
+
+import json
+import os
+import re
+import secrets
+import sqlite3
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from .feedback import review
+from .paper_files import FORMATS, exports, isolated, one_line
+from .util import KGECError, digest, fingerprint, now
+
+MAX_UPLOAD = 20_000_000
+MAX_PAPERS = 50
+MAX_TEXT = 20_000
+MAX_REVISIONS = 20_000
+MAX_PINS = 200
+KEPT_EXPORTS = 10
+APPROVAL = "author approved"
+ORIGINAL = "original"
+USER = re.compile(r"[A-Za-z0-9_.:@-]{1,128}")
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS papers(
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, created TEXT NOT NULL,
+  format TEXT, sha TEXT, source BLOB, blocks TEXT);
+CREATE TABLE IF NOT EXISTS revisions(
+  paper TEXT NOT NULL, seq INTEGER NOT NULL, paragraph TEXT NOT NULL,
+  text TEXT NOT NULL, origin TEXT NOT NULL, created TEXT NOT NULL,
+  prev TEXT NOT NULL, hash TEXT NOT NULL, PRIMARY KEY(paper, seq));
+CREATE TABLE IF NOT EXISTS pins(
+  paper TEXT NOT NULL, name TEXT NOT NULL, seq INTEGER NOT NULL,
+  paragraph TEXT, created TEXT NOT NULL, PRIMARY KEY(paper, name));
+CREATE TABLE IF NOT EXISTS suggestions(
+  id TEXT PRIMARY KEY, paper TEXT NOT NULL, paragraph TEXT NOT NULL,
+  base INTEGER NOT NULL, text TEXT NOT NULL, note TEXT NOT NULL,
+  created TEXT NOT NULL, status TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS exports(
+  id TEXT PRIMARY KEY, paper TEXT NOT NULL, seq INTEGER NOT NULL,
+  name TEXT NOT NULL, sha TEXT NOT NULL, created TEXT NOT NULL, data BLOB);
+"""
+
+
+def user_folder(user_id):
+    """Hash the ID so that it is a safe folder name and does not appear on disk."""
+    # An unfilled template such as {{USER_ID}} would put everyone in one folder.
+    if not isinstance(user_id, str) or not USER.fullmatch(user_id):
+        raise KGECError("Missing or invalid user ID")
+    return digest("kgec-user\0" + user_id)
+
+
+def _link(row, prev):
+    return fingerprint(
+        [prev, *(row[k] for k in ("seq", "paragraph", "text", "origin", "created"))]
+    )
+
+
+class Papers:
+    """Every method sees only the papers in this user's own database."""
+
+    def __init__(self, root, folder):
+        if not re.fullmatch(r"[0-9a-f]{64}", folder):
+            raise KGECError("Invalid user folder")
+        self.path = Path(root) / "users" / folder / "papers.db"
+
+    @classmethod
+    def for_user(cls, root, user_id):
+        return cls(root, user_folder(user_id))
+
+    @contextmanager
+    def _db(self, write=False):
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.close(os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600))
+        db = sqlite3.connect(self.path, timeout=15, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        try:
+            # Deleted papers must not stay readable in free database pages.
+            db.execute("PRAGMA secure_delete=ON")
+            if not db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
+                db.executescript("BEGIN IMMEDIATE;" + SCHEMA + "COMMIT;")
+            db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            yield db
+            db.execute("COMMIT")
+        except BaseException:
+            if db.in_transaction:
+                db.execute("ROLLBACK")
+            raise
+        finally:
+            db.close()
+
+    # Reading
+
+    @staticmethod
+    def _paper(db, paper, ready=True):
+        row = db.execute("SELECT * FROM papers WHERE id=?", (paper,)).fetchone()
+        if row is None:
+            raise KGECError("Paper not found")
+        if ready and row["source"] is None:
+            raise KGECError("This paper is still waiting for its file")
+        return row
+
+    @staticmethod
+    def _head(db, paper):
+        return db.execute(
+            "SELECT coalesce(max(seq), 0) FROM revisions WHERE paper=?", (paper,)
+        ).fetchone()[0]
+
+    @staticmethod
+    def _state(db, paper, seq):
+        """Paragraphs changed up to one revision, as {id: (text, revision)}."""
+        return {
+            r["paragraph"]: (r["text"], r["last"])
+            for r in db.execute(
+                "SELECT paragraph, text, max(seq) AS last FROM revisions "
+                "WHERE paper=? AND seq<=? GROUP BY paragraph",
+                (paper, seq),
+            )
+        }
+
+    @staticmethod
+    def _block(row, paragraph, editable=False):
+        for block in json.loads(row["blocks"]):
+            if block["id"] == paragraph:
+                if editable and block["kind"] != "prose":
+                    raise KGECError(f"A {block['kind']} block cannot be edited here")
+                return block
+        raise KGECError("Paragraph not found")
+
+    def _verify(self, db, row):
+        """Detect damaged or hand-edited history before anything is built from it."""
+        prev = self._genesis(row)
+        if digest(row["source"]) != row["sha"]:
+            raise KGECError("The stored source file is damaged")
+        rows = db.execute(
+            "SELECT * FROM revisions WHERE paper=? ORDER BY seq", (row["id"],)
+        )
+        for n, r in enumerate(rows, 1):
+            if r["seq"] != n or r["prev"] != prev or r["hash"] != _link(r, prev):
+                raise KGECError("The stored edit history is damaged")
+            prev = r["hash"]
+
+    @staticmethod
+    def _genesis(row):
+        return fingerprint([row["id"], row["sha"], digest(row["blocks"])])
+
+    def list(self):
+        with self._db() as db:
+            return [
+                {
+                    "paper": r["id"],
+                    "title": r["title"],
+                    "created": r["created"],
+                    "format": r["format"],
+                    "status": "ready" if r["format"] else "waiting for upload",
+                    "revision": self._head(db, r["id"]),
+                }
+                for r in db.execute(
+                    "SELECT id, title, created, format FROM papers ORDER BY created"
+                )
+            ]
+
+    def outline(self, paper, start=0, limit=100):
+        if start < 0 or not 1 <= limit <= 500:
+            raise KGECError("Use a start of 0 or more and a limit from 1 to 500")
+        with self._db() as db:
+            row = self._paper(db, paper)
+            head = self._head(db, paper)
+            state = self._state(db, paper, head)
+            pins = [
+                dict(r)
+                for r in db.execute(
+                    "SELECT name, seq AS revision, paragraph, created FROM pins "
+                    "WHERE paper=? ORDER BY seq, created",
+                    (paper,),
+                )
+            ]
+            pending = [
+                dict(r)
+                for r in db.execute(
+                    "SELECT id AS suggestion, paragraph FROM suggestions "
+                    "WHERE paper=? AND status='pending'",
+                    (paper,),
+                )
+            ]
+        blocks = json.loads(row["blocks"])
+        shown = []
+        for b in blocks[start : start + limit]:
+            text, revision = state.get(b["id"], (b["text"], 0))
+            shown.append(
+                {
+                    "paragraph": b["id"],
+                    "kind": b["kind"],
+                    "editable": b["kind"] == "prose",
+                    "preview": one_line(text)[:120],
+                    "revision": revision,
+                }
+            )
+        end = start + len(shown)
+        return {
+            "paper": paper,
+            "title": row["title"],
+            "format": row["format"],
+            "export_formats": list(exports(row["format"])),
+            "revision": head,
+            "total": len(blocks),
+            "next_start": end if end < len(blocks) else None,
+            "paragraphs": shown,
+            "pins": pins,
+            "pending_suggestions": pending,
+        }
+
+    def paragraph(self, paper, paragraph):
+        with self._db() as db:
+            row = self._paper(db, paper)
+            block = self._block(row, paragraph)
+            history = [
+                dict(r)
+                for r in db.execute(
+                    "SELECT seq AS revision, origin, created, text FROM revisions "
+                    "WHERE paper=? AND paragraph=? ORDER BY seq DESC LIMIT 20",
+                    (paper, paragraph),
+                )
+            ]
+        return {
+            "paper": paper,
+            "paragraph": paragraph,
+            "kind": block["kind"],
+            "editable": block["kind"] == "prose",
+            "text": history[0]["text"] if history else block["text"],
+            "revision": history[0]["revision"] if history else 0,
+            "original": block["text"],
+            "history": history,
+        }
+
+    def check(self, paper, paragraph, text=None):
+        """Compare a draft with the current text, or the current text with the source."""
+        row = self.paragraph(paper, paragraph)
+        if text is None:
+            before, after = row["original"], row["text"]
+        else:
+            before, after = row["text"], self._clean(text)
+        return {
+            "paper": paper,
+            "paragraph": paragraph,
+            "compared_with": "original" if text is None else "current",
+            "feedback": review(paragraph, before, after),
+        }
+
+    # Creating
+
+    def create(self, title):
+        title = one_line(title)
+        if not 1 <= len(title) <= 200:
+            raise KGECError("Give the paper a title of up to 200 characters")
+        paper = "p_" + secrets.token_hex(12)
+        stale = (datetime.now(UTC) - timedelta(days=1)).isoformat()
+        with self._db(write=True) as db:
+            db.execute(
+                "DELETE FROM papers WHERE source IS NULL AND created<?", (stale,)
+            )
+            if db.execute("SELECT count(*) FROM papers").fetchone()[0] >= MAX_PAPERS:
+                raise KGECError(f"The limit is {MAX_PAPERS} papers. Delete one first.")
+            db.execute(
+                "INSERT INTO papers(id, title, created) VALUES(?,?,?)",
+                (paper, title, now()),
+            )
+        return {"paper": paper, "title": title}
+
+    def upload(self, paper, filename, data):
+        fmt = filename.rpartition(".")[2].lower()
+        if fmt not in FORMATS:
+            raise KGECError("Upload a PDF, Word, LaTeX, Markdown or text file")
+        if not 0 < len(data) <= MAX_UPLOAD:
+            raise KGECError(f"The file must be 1 byte to {MAX_UPLOAD // 10**6} MB")
+        with self._db() as db:
+            if self._paper(db, paper, ready=False)["source"] is not None:
+                raise KGECError("This paper already has its file")
+        blocks = isolated("parse", data, fmt=fmt)
+        with self._db(write=True) as db:
+            done = db.execute(
+                "UPDATE papers SET format=?, sha=?, source=?, blocks=? "
+                "WHERE id=? AND source IS NULL",
+                (fmt, digest(data), data, json.dumps(blocks), paper),
+            )
+            if not done.rowcount:
+                raise KGECError("This paper already has its file")
+        return {
+            "paper": paper,
+            "format": fmt,
+            "sha256": digest(data),
+            "blocks": len(blocks),
+            "editable": sum(b["kind"] == "prose" for b in blocks),
+        }
+
+    def delete(self, paper):
+        with self._db(write=True) as db:
+            self._paper(db, paper, ready=False)
+            for table in ("revisions", "pins", "suggestions", "exports"):
+                db.execute(f"DELETE FROM {table} WHERE paper=?", (paper,))
+            db.execute("DELETE FROM papers WHERE id=?", (paper,))
+        return {"deleted": paper}
+
+    # Editing
+
+    @staticmethod
+    def _clean(text):
+        text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
+        if not text:
+            raise KGECError("Write some text. Removing a paragraph is not supported.")
+        if len(text) > MAX_TEXT:
+            raise KGECError(f"A paragraph can have up to {MAX_TEXT} characters")
+        if re.search(r"[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff]", text):
+            raise KGECError("Remove control characters from the text")
+        return text
+
+    def _fits(self, row, state, changes):
+        """Return changes that the source format can hold, or explain the problem."""
+        if row["format"] in {"pdf", "docx"}:
+            changes = {k: one_line(v) for k, v in changes.items()}
+        if row["format"] != "pdf":
+            edits = {k: text for k, (text, _) in state.items()} | changes
+            isolated(
+                "render",
+                row["source"],
+                blocks=json.loads(row["blocks"]),
+                edits=edits,
+                fmt=row["format"],
+            )
+        return changes
+
+    def _append(self, db, row, changes, origin):
+        last = db.execute(
+            "SELECT seq, hash FROM revisions WHERE paper=? ORDER BY seq DESC LIMIT 1",
+            (row["id"],),
+        ).fetchone()
+        seq, prev = last or (0, self._genesis(row))
+        if seq + len(changes) > MAX_REVISIONS:
+            raise KGECError("This paper has reached its limit of saved edits")
+        for paragraph, text in changes.items():
+            seq += 1
+            r = {
+                "seq": seq,
+                "paragraph": paragraph,
+                "text": text,
+                "origin": origin,
+                "created": now(),
+            }
+            link = _link(r, prev)
+            db.execute(
+                "INSERT INTO revisions VALUES(?,?,?,?,?,?,?,?)",
+                (row["id"], *r.values(), prev, link),
+            )
+            prev = link
+        return seq
+
+    def _change(self, paper, prepare, origin, finish=None):
+        """Validate outside the write lock, then save only if nothing moved meanwhile."""
+        for _ in range(3):
+            with self._db() as db:
+                row = self._paper(db, paper)
+                head = self._head(db, paper)
+                state = self._state(db, paper, head)
+                changes = prepare(db, row, state)
+            changes = self._fits(row, state, changes) if changes else {}
+            with self._db(write=True) as db:
+                self._paper(db, paper)
+                if self._head(db, paper) != head:
+                    continue
+                if finish:
+                    finish(db)
+                return self._append(db, row, changes, origin), row, state, changes
+        raise KGECError("The paper is being edited elsewhere. Try again.")
+
+    def save(
+        self, paper, paragraph, text, expected_revision, origin="author", finish=None
+    ):
+        text = self._clean(text)
+
+        def prepare(db, row, state):
+            block = self._block(row, paragraph, editable=True)
+            current, revision = state.get(paragraph, (block["text"], 0))
+            if revision != expected_revision:
+                raise KGECError(
+                    "This paragraph changed after you opened it. Load it again."
+                )
+            return {} if text == current else {paragraph: text}
+
+        _, row, state, changes = self._change(paper, prepare, origin, finish)
+        before = state.get(paragraph, (self._block(row, paragraph)["text"], 0))[0]
+        now_at = self.paragraph(paper, paragraph)
+        return {
+            "paper": paper,
+            "paragraph": paragraph,
+            "saved": bool(changes),
+            "revision": now_at["revision"],
+            "feedback": review(paragraph, before, changes.get(paragraph, before)),
+        }
+
+    def suggest(self, paper, paragraph, text, note=""):
+        """Keep proposed text beside the paper until the author decides."""
+        text = self._clean(text)
+        note = one_line(note)[:500]
+        with self._db() as db:
+            row = self._paper(db, paper)
+            block = self._block(row, paragraph, editable=True)
+            state = self._state(db, paper, self._head(db, paper))
+        current, revision = state.get(paragraph, (block["text"], 0))
+        text = self._fits(row, state, {paragraph: text})[paragraph]
+        if text == current:
+            raise KGECError("The suggestion is the same as the current text")
+        key = "s_" + secrets.token_hex(12)
+        with self._db(write=True) as db:
+            self._paper(db, paper)
+            db.execute(
+                "DELETE FROM suggestions WHERE paper=? AND paragraph=? "
+                "AND status='pending'",
+                (paper, paragraph),
+            )
+            db.execute(
+                "INSERT INTO suggestions VALUES(?,?,?,?,?,?,?,'pending')",
+                (key, paper, paragraph, revision, text, note, now()),
+            )
+        return {
+            "suggestion": key,
+            "paper": paper,
+            "paragraph": paragraph,
+            "status": "pending",
+            "feedback": review(paragraph, current, text),
+        }
+
+    def suggestion(self, key):
+        with self._db() as db:
+            row = db.execute("SELECT * FROM suggestions WHERE id=?", (key,)).fetchone()
+        if row is None:
+            raise KGECError("This suggestion was replaced or removed")
+        current = self.paragraph(row["paper"], row["paragraph"])
+        return {
+            **dict(row),
+            "suggestion": key,
+            "current": current["text"],
+            "stale": current["revision"] != row["base"],
+            "feedback": review(row["paragraph"], current["text"], row["text"]),
+        }
+
+    def decide(self, key, accept, text=None):
+        """Only the author's own click or API call should reach this method."""
+        item = self.suggestion(key)
+
+        def close(db):
+            done = db.execute(
+                "UPDATE suggestions SET status=? WHERE id=? AND status='pending'",
+                ("accepted" if accept else "declined", key),
+            )
+            if not done.rowcount:
+                raise KGECError("This suggestion was already decided")
+
+        if not accept:
+            with self._db(write=True) as db:
+                close(db)
+            return {"suggestion": key, "status": "declined"}
+        text = item["text"] if text is None else self._clean(text)
+        same = text == item["text"]
+        saved = self.save(
+            item["paper"],
+            item["paragraph"],
+            text,
+            item["base"],
+            "suggestion accepted by author" if same else "author",
+            close,
+        )
+        return {"suggestion": key, "status": "accepted", **saved}
+
+    # Versions
+
+    def pin(self, paper, name, paragraph=None):
+        name = one_line(name)
+        if not 1 <= len(name) <= 80 or name.lower() == ORIGINAL:
+            raise KGECError(f'Use a name of up to 80 characters, not "{ORIGINAL}"')
+        with self._db(write=True) as db:
+            row = self._paper(db, paper)
+            if paragraph is not None:
+                self._block(row, paragraph)
+            used = [
+                r["name"]
+                for r in db.execute("SELECT name FROM pins WHERE paper=?", (paper,))
+            ]
+            if name in used:
+                raise KGECError("That name is already pinned. Pins never change.")
+            if len(used) >= MAX_PINS:
+                raise KGECError(f"The limit is {MAX_PINS} pinned versions")
+            head = self._head(db, paper)
+            db.execute(
+                "INSERT INTO pins VALUES(?,?,?,?,?)",
+                (paper, name, head, paragraph, now()),
+            )
+        return {"paper": paper, "pin": name, "revision": head, "paragraph": paragraph}
+
+    def _version(self, db, paper, pin, revision):
+        """Resolve a pin name or revision number to (revision, paragraph or None)."""
+        if (pin is None) == (revision is None):
+            raise KGECError("Give either a pin name or a revision number")
+        if pin is not None:
+            if one_line(pin).lower() == ORIGINAL:
+                return 0, None
+            row = db.execute(
+                "SELECT seq, paragraph FROM pins WHERE paper=? AND name=?",
+                (paper, one_line(pin)),
+            ).fetchone()
+            if row is None:
+                raise KGECError("Pinned version not found")
+            return row["seq"], row["paragraph"]
+        if not 0 <= revision <= self._head(db, paper):
+            raise KGECError("Revision not found")
+        return revision, None
+
+    def restore(self, paper, pin=None, revision=None, paragraph=None):
+        """Bring earlier text back as new revisions. Nothing in the history is lost."""
+        found = {}
+
+        def prepare(db, row, state):
+            self._verify(db, row)
+            seq, only = self._version(db, paper, pin, revision)
+            if only and paragraph and only != paragraph:
+                raise KGECError("That pin holds a different paragraph")
+            target = paragraph or only
+            if target:
+                self._block(row, target, editable=True)
+            source = {b["id"]: b["text"] for b in json.loads(row["blocks"])}
+            then = self._state(db, paper, seq)
+            found.update(before=self._head(db, paper), version=seq)
+            result = {}
+            for key, (text, _) in state.items():
+                old = then[key][0] if key in then else source[key]
+                if text != old and target in (None, key):
+                    result[key] = old
+            return result
+
+        head, _, _, changes = self._change(
+            paper, prepare, f"restored from {pin or f'revision {revision}'}"
+        )
+        return {
+            "paper": paper,
+            "restored_from_revision": found["version"],
+            "previous_revision": found["before"],
+            "revision": head,
+            "paragraphs": list(changes),
+        }
+
+    # Exporting
+
+    def export(self, paper, fmt=None, pin=None):
+        """Build one file from text the author saved or accepted, with no reviewer."""
+        with self._db() as db:
+            row = self._paper(db, paper)
+            self._verify(db, row)
+            seq, only = (
+                (self._head(db, paper), None)
+                if pin is None
+                else self._version(db, paper, pin, None)
+            )
+            if only:
+                raise KGECError("That pin holds one paragraph. Pin the whole paper.")
+            state = self._state(db, paper, seq)
+        fmt = (fmt or exports(row["format"])[0]).lower().lstrip(".")
+        data = isolated(
+            "render",
+            row["source"],
+            blocks=json.loads(row["blocks"]),
+            edits={k: text for k, (text, _) in state.items()},
+            fmt=fmt,
+        )
+        slug = re.sub(r"[^a-z0-9]+", "-", row["title"].lower()).strip("-")[:60]
+        name = f"{slug or 'paper'}-{APPROVAL.replace(' ', '-')}.{fmt}"
+        key = "e_" + secrets.token_hex(12)
+        with self._db(write=True) as db:
+            self._paper(db, paper)
+            db.execute(
+                "INSERT INTO exports VALUES(?,?,?,?,?,?,?)",
+                (key, paper, seq, name, digest(data), now(), data),
+            )
+            # Keep each export's record, but only the newest files.
+            db.execute(
+                "UPDATE exports SET data=NULL WHERE paper=? AND id NOT IN (SELECT id "
+                "FROM exports WHERE paper=? ORDER BY rowid DESC LIMIT ?)",
+                (paper, paper, KEPT_EXPORTS),
+            )
+        result = {
+            "export": key,
+            "paper": paper,
+            "revision": seq,
+            "format": fmt,
+            "filename": name,
+            "sha256": digest(data),
+            "approval": APPROVAL,
+            "independently_reviewed": False,
+            "edited_paragraphs": len(state),
+        }
+        if row["format"] == "pdf":
+            result["note"] = (
+                "Rebuilt from the PDF's text. The original layout and figures are not "
+                "included, and tables and equations are plain text."
+            )
+        return result
+
+    def exported(self, key):
+        with self._db() as db:
+            row = db.execute("SELECT * FROM exports WHERE id=?", (key,)).fetchone()
+        if row is None or row["data"] is None:
+            raise KGECError("This file is no longer available. Export it again.")
+        return row["name"], row["data"]

@@ -17,7 +17,7 @@ jobs:
         with:
           version: "0.13.5"
       - run: sudo apt-get update && sudo apt-get install -y fonts-urw-base35
-      - run: uv sync --locked --python ${{ matrix.python }}
+      - run: uv sync --locked --extra service --python ${{ matrix.python }}
       - name: Run offline tests and synthetic replay
         run: |
           source .venv/bin/activate

@@ -21,6 +21,7 @@ dependencies = [
 [project.scripts]
 kgec = "kgec.cli:main"
 kgec-pangram-mcp = "kgec.pangram_mcp:main"
+kgec-mcp = "kgec.service:main"
 
 [tool.setuptools.packages.find]
 include = ["kgec*"]
@@ -30,3 +31,4 @@ kgec = ["workspace.html", "workspace.css", "workspace.js"]
 
 [project.optional-dependencies]
 neural = ["onnxruntime==1.23.2", "tokenizers==0.22.1"]
+service = ["mcp>=1.12,<2"]

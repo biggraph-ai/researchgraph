@@ -581,6 +581,46 @@ KGEC provides its own stdio server over the same REST adapter. Configure a trust
 
 The zero-argument `pangram_preflight` tool returns size, variant and hash. To authorize one specific lock, launch a new server with `--allow-pangram-upload --confirm-hash EXACT_LOCK_HASH` appended as separate arguments and the API key in its environment. This exposes `pangram_measure` to the connected client for the configured lock. The client cannot supply new text, paths, selectors or credentials. Only a completion summary returns through MCP. Open the saved report locally. Stop the server after use. The same budget and resume flags apply.
 
+## MCP paper service
+
+`kgec-mcp` offers paragraph editing to a platform that already signs its users in, such as an agent host. Each user gets a private paper store. An agent can read, check and suggest text over MCP. New text is saved only when the author accepts it on a review page, or through the web API.
+
+```sh
+uv sync --locked --extra service
+export KGEC_SERVICE_KEY="$(openssl rand -hex 32)"
+kgec-mcp --data /private/kgec-papers --public-url https://kgec.example.com
+```
+
+The platform's server connects to `/mcp` (streamable HTTP) with two headers. Never send the key to a browser: whoever holds it can act as any user.
+
+```yaml
+mcpServers:
+  kgec:
+    type: streamable-http
+    url: http://127.0.0.1:8790/mcp
+    headers:
+      X-KGEC-Key: "${KGEC_SERVICE_KEY}"
+      X-User-Id: "{{LIBRECHAT_USER_ID}}"
+```
+
+| MCP tool | What it does |
+| --- | --- |
+| `paper_create`, `paper_list`, `paper_outline` | Start a paper with an upload link, find it, list its paragraphs, pins and pending suggestions |
+| `paragraph_get`, `paragraph_check` | Read a paragraph and its history, get feedback on a draft |
+| `paragraph_suggest` | Propose text and get a review link. Nothing is saved yet |
+| `version_pin`, `version_restore` | Name a version that never changes, bring one back as new revisions |
+| `paper_export` | Build the saved paper or a pinned version and get a download link |
+
+The web API takes the same headers and a JSON object at `POST /api/<operation>`. It has every tool above plus the author's own actions: `paragraph_save` (with `expected_revision`, so a stale page cannot overwrite newer text), `suggestion_decide` and `paper_delete`. Call these only for an action the signed-in author took.
+
+**Feedback.** Changed numbers, citations, formulas and units come back as `warning`; wording questions come back as `note`. Neither blocks a save. Edits that the file format cannot hold are refused, for example a blank line inside a paragraph. Word edits must keep specially formatted words. Only body paragraphs can be edited.
+
+**Export.** An author can export alone. The file name and result say `author approved`, and `independently_reviewed` is false. This is separate from the dual approval that `kgec compile` requires. LaTeX, Markdown, text and Word papers keep their format and everything outside the edited paragraphs. A PDF is rebuilt from its text as Word, Markdown, LaTeX or text, without the original layout or figures, and its tables and equations become plain text. PDF paragraphs follow the PDF's own text blocks, so one that crosses a page or column is split.
+
+**Storage.** Each user has one SQLite file under `--data`, in a folder named by a hash of the user ID. Papers are not encrypted, so use an encrypted disk, back the folder up, and run one service per folder on a local disk. The edit history is hash-chained to find damage; it is not proof against someone who can write to the disk. Uploads are read in a separate process with time and memory limits. Review links last 24 hours, upload and download links one hour. Anyone with a link can use it until then. Changing the service key cancels every link.
+
+Nothing is sent to a model, a detector or any other service. Serve it over HTTPS. PyMuPDF is licensed under AGPL or a commercial license; settle which one applies before offering this as a hosted service.
+
 ## Measured author voice and fidelity
 
 * Feature distances (sentence and word lengths, selected function words, punctuation) are descriptive, not a target or proof. Human blinded assessments remain decisive. Generate randomized pairs and store the key separately. Record 1–5 voice and fidelity ratings from real reviewers using `ratings`; missing ratings stay null.
