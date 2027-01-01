@@ -10,6 +10,8 @@ from . import (
     assembly_cli,
     evidence,
     external_cli,
+    literature,
+    neural,
     paragraph_cli,
     pilot,
     technical_cli,
@@ -95,9 +97,16 @@ def main(argv=None):
     cmd("extract", "source", "suggestions").add_argument(
         "--quantitative-only", action="store_true"
     )
+    cmd("reference-map", "source", "bib", "output")
+    q = cmd("literature", "query", "output")
+    q.add_argument("--allow-network", action="store_true")
+    q.add_argument("--limit", type=int, default=20)
+    q = cmd("model-fetch", "directory")
+    q.add_argument("--allow-download", action="store_true")
     for action in ("evidence", "verify-evidence"):
         q = cmd(action, "source", "report")
         q.add_argument("--graph")
+        literature.options(q)
         if action == "evidence":
             q.add_argument("--span")
             q.add_argument("--limit", type=int, default=3)
@@ -141,6 +150,16 @@ def main(argv=None):
 
 
 def execute(args, settings):
+    if args.cmd == "reference-map":
+        save(args.output, literature.reference_map(args.source, args.bib))
+        return "Saved source-bound DOI map"
+    if args.cmd == "literature":
+        data = literature.fetch(args.query, args.allow_network, args.limit)
+        save(args.output, data)
+        return f"Saved {len(data['works'])} DOI records"
+    if args.cmd == "model-fetch":
+        neural.download(args.directory, args.allow_download)
+        return "Verified local MiniLM files"
     if args.cmd == "accounts-init":
         access.provision(args)
         return "Created private account file"
@@ -154,7 +173,11 @@ def execute(args, settings):
         return "Saved local self-assessment summary"
     if args.cmd in ("evidence", "verify-evidence"):
         g = Graph.read(args.graph) if args.graph else None
-        budgets = {"max_spans": settings.max_spans, "max_chars": settings.max_chars}
+        budgets = {
+            **literature.configure(args),
+            "max_spans": settings.max_spans,
+            "max_chars": settings.max_chars,
+        }
         if args.cmd == "verify-evidence":
             evidence.verify(args.source, load(args.report), g, **budgets)
             return "Verified evidence report against source and graph"

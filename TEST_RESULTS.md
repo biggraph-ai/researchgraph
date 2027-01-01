@@ -1,4 +1,4 @@
-# KGEC 3.13 verification
+# KGEC 3.14 verification
 
 A fresh locked CPython 3.12.14 environment with Nimbus Roman fonts ran the following checks.
 
@@ -17,12 +17,28 @@ A fresh locked CPython 3.12.14 environment with Nimbus Roman fonts ran the follo
 | Phase 11 suite | 282 passed, zero failures or skips |
 | Phase 12 suite | 298 passed, zero failures or skips |
 | Phase 13 suite | 317 passed, zero failures or skips |
+| Phase 14 suite | 335 passed, zero failures or skips |
 | Original literal benchmark | 13/13 expected decisions |
 | Scientific benchmark | 20/20 expected decisions, four valid and sixteen corrupted |
 | Existing replay | Preview digest, separate blind key and both measurement locks verified |
 | Typed research example | 34 nodes, 45 edges, one pending patch, one rejected unit change |
 | Synthetic PDF preview | One edited block, zero outside-region pixel differences |
 | Schema export | Three 3.2, one 3.3, three 3.4, four 3.5, two 3.6, two 3.7, two 3.8 and one 3.9 schema |
+
+### Phase 14
+
+The default locked environment ran the suite without ONNX Runtime or model files. The offline example exercised exact BibTeX mapping, an unreviewed abstract candidate, an unmapped key and deterministic replay. Chromium passed both demo and authenticated workflows. The author and specialist both saw the synthetic title and the evidence field stayed empty until manual selection.
+
+In a separate neural environment, a fresh download passed both digest checks. Local MiniLM retrieved both synthetic paraphrases with no shared indexed terms. The lexical baseline retrieved neither. The synthetic grounding example passed with the model enabled.
+
+The public [FAIR paper](https://doi.org/10.1038/sdata.2016.18) used the same Markdown projection as Phase 13. A public DOI query to Europe PMC returned six records for eight mapped DOIs. Of ten citation keys, four had candidate passages, two had metadata alone, two mapped to missing records and two lacked a DOI mapping. All four cited and nine discovery passages matched their cached abstract offsets and hashes. Offline verification reproduced the report.
+
+| Retrieval | Proposed claims with manuscript candidates | Manuscript passages |
+| --- | --- | --- |
+| Lexical | 27 of 31 | 59 |
+| Hybrid | 30 of 31 | 84 |
+
+Seventy hybrid manuscript pairs raised comparison flags. Coverage does not establish relevance, agreement or factual support. Independent judgments and real-author validation remain pending.
 
 ### Phase 13
 

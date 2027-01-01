@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kgec-agent"
-version = "3.13.0"
+version = "3.14.0"
 description = "Knowledge-graph-grounded, review-gated academic editing compiler"
 requires-python = ">=3.11"
 dependencies = [
@@ -27,3 +27,6 @@ include = ["kgec*"]
 
 [tool.setuptools.package-data]
 kgec = ["workspace.html", "workspace.css", "workspace.js"]
+
+[project.optional-dependencies]
+neural = ["onnxruntime==1.23.2", "tokenizers==0.22.1"]

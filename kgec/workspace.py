@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
 
+from . import literature
 from .access import Access, verify_release
 from .annotation import Desk, verify_bundle
 from .graph import Graph
@@ -23,6 +24,7 @@ def register(sub):
     annotate = sub.add_parser(
         "annotate", help="Review claims and evidence in a local browser"
     )
+    literature.options(annotate)
     annotate.add_argument("source")
     annotate.add_argument("directory")
     annotate.add_argument("--accounts", required=True)
@@ -59,6 +61,7 @@ def execute(args, settings):
                 access,
                 settings.max_spans,
                 settings.max_chars,
+                **literature.configure(args),
             ),
             args.port,
         )

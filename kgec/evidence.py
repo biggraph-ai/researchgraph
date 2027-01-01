@@ -26,25 +26,28 @@ def anchor(span, text, quote):
     return {"span": span, "quote": quote, "start": start, "end": start + len(quote)}
 
 
-class Index:
+class Ranker:
     """One inverted index over unique candidate sentences in the source."""
 
-    def __init__(self, g):
-        self.g = g
+    def __init__(self, blocks, encoder=None, *, external=False):
+        self.encoder = encoder
+        self.external = external
         self.docs = []
         self.postings = defaultdict(list)
         sizes = []
-        for block in g.spans:
+        for block in blocks:
             text = block["text"]
             if block["kind"] not in {
                 "prose",
                 "caption",
                 "table",
                 "figure",
-            } or IGNORED.search(text):
+            } or (not external and IGNORED.search(text)):
                 continue
             for match in SENTENCE.finditer(text):
-                quote = LABEL.sub("", match.group()).strip()
+                quote = (
+                    match.group() if external else LABEL.sub("", match.group())
+                ).strip()
                 if (
                     not quote
                     or text.find(quote) != text.rfind(quote)
@@ -66,12 +69,14 @@ class Index:
             for k, v in self.postings.items()
         }
 
-    def search(self, span, quote, limit=3, *, exclude=()):
-        if type(limit) is not int or not 1 <= limit <= 10:
-            raise KGECError("Choose 1 to 10 candidates")
-        if not quote or self.g.nodes.get(span, {}).get("type") != "source_block":
-            raise KGECError("Unknown source passage")
-        unique_offset(self.g.nodes[span]["text"], quote)
+        if encoder and self.docs:
+            import numpy as np
+
+            self.vectors = np.stack(
+                [encoder.encode(row[0]["quote"]) for row in self.docs]
+            )
+
+    def rank(self, span, quote, *, exclude=()):
         request = frame(quote)
         query = set(terms(quote))
         qualifiers = set(terms(" ".join(request["conditions"])))
@@ -80,24 +85,34 @@ class Index:
         content = query - qualifiers
         normalized = plain(quote)
         ids = {i for term in query for i in self.postings.get(term, ())}
+        similarity = {}
+        if self.encoder and self.docs:
+            import numpy as np
+
+            scores = np.einsum("ij,j->i", self.vectors, self.encoder.encode(quote))
+            similarity = {i: round(float(s), 6) for i, s in enumerate(scores)}
+            ids.update(i for i, s in similarity.items() if s >= 0.5)
         ranked = []
         for i in ids:
             where, tokens, other = self.docs[i]
             if (
                 where["span"] == span
                 or where["span"] in exclude
-                or plain(where["quote"]) == normalized
-                or not content.intersection(tokens)
+                or (not self.external and plain(where["quote"]) == normalized)
             ):
                 continue
             overlap = sorted(query.intersection(tokens))
             cites = sorted(set(request["citations"]).intersection(other["citations"]))
             exact = any(m in other["measurements"] for m in request["measurements"])
-            if len(overlap) < 2 and not (overlap and exact):
-                continue
-            if not (exact or cites) and len(overlap) < 0.2 * min(
-                len(query), len(tokens)
-            ):
+            lexical = (
+                bool(content.intersection(tokens))
+                and (len(overlap) >= 2 or exact)
+                and (
+                    exact or cites or len(overlap) >= 0.2 * min(len(query), len(tokens))
+                )
+            )
+            cosine = similarity.get(i)
+            if not lexical and (cosine is None or cosine < 0.5):
                 continue
             # BM25, with bounded bonuses for matching citations and exact measurements.
             penalty = 1.2 * (0.25 + 0.75 * tokens.total() / self.avg)
@@ -105,9 +120,14 @@ class Index:
                 self.idf[t] * tokens[t] * 2.2 / (tokens[t] + penalty) for t in overlap
             )
             score += 0.75 * bool(cites) + 1.5 * bool(exact)
+            extra = {}
+            if cosine is not None:
+                extra = {"cosine": cosine, "bm25_adjusted": round(score, 6)}
+                score = 0.6 * cosine + 0.4 * (score / (score + 4) if lexical else 0)
             ranked.append(
                 {
                     **where,
+                    **extra,
                     "concepts": overlap,
                     "citations": cites,
                     "same_measurement": exact,
@@ -117,7 +137,21 @@ class Index:
                 }
             )
         ranked.sort(key=lambda h: (-h["score"], h["span"], h["start"]))
-        return ranked[:limit]
+        return ranked
+
+
+class Index(Ranker):
+    def __init__(self, g, encoder=None):
+        self.g = g
+        super().__init__(g.spans, encoder)
+
+    def search(self, span, quote, limit=3, *, exclude=()):
+        if type(limit) is not int or not 1 <= limit <= 10:
+            raise KGECError("Choose 1 to 10 candidates")
+        if not quote or self.g.nodes.get(span, {}).get("type") != "source_block":
+            raise KGECError("Unknown source passage")
+        unique_offset(self.g.nodes[span]["text"], quote)
+        return self.rank(span, quote, exclude=exclude)[:limit]
 
 
 def linked(g, claim):
@@ -194,7 +228,17 @@ def connections(g, claims, focus=None):
     return edges
 
 
-def analyze(source, g=None, *, span=None, limit=3, max_spans=1000, max_chars=140000):
+def analyze(
+    source,
+    g=None,
+    *,
+    span=None,
+    limit=3,
+    max_spans=1000,
+    max_chars=140000,
+    encoder=None,
+    library=None,
+):
     g = g or ingest(source)
     verify_source(g, source)
     if type(limit) is not int or not 1 <= limit <= 10:
@@ -204,7 +248,9 @@ def analyze(source, g=None, *, span=None, limit=3, max_spans=1000, max_chars=140
     if len(g.spans) > max_spans:
         raise KGECError("Evidence inventory exceeds span limit")
     proposals = extract(g)["annotations"] if not g.raw["review"] else {}
-    index = Index(g)
+    index = Index(g, encoder)
+    if library:
+        library.prepare(g, encoder)
     claims = []
     gaps = []
     for block in g.spans:
@@ -235,6 +281,8 @@ def analyze(source, g=None, *, span=None, limit=3, max_spans=1000, max_chars=140
                 "linked": approved,
                 "candidates": candidates,
             }
+            if library:
+                row.update(library.ground(sid, quote, limit))
             if len(canonical(row)) > max_chars:
                 raise KGECError("Evidence context exceeds character limit")
             claims.append(row)
@@ -268,6 +316,17 @@ def analyze(source, g=None, *, span=None, limit=3, max_spans=1000, max_chars=140
             ),
         },
     }
+    if encoder or library:
+        report["schema"] = "KGEC-evidence-3.14"
+        report["encoder"] = encoder.identity if encoder else None
+    if library:
+        report["library"] = library.identity
+        refs = [r for c in claims for r in c["citations"]]
+        report["summary"].update(
+            citation_keys=len(refs),
+            citation_matches=sum(r["status"] == "CANDIDATE" for r in refs),
+            discovery_passages=sum(len(c["discovery"]) for c in claims),
+        )
     report["report_hash"] = fingerprint(report)
     return report
 

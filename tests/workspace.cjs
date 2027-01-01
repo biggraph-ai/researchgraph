@@ -56,17 +56,31 @@ const { chromium } = require("playwright-core"),
     if (secure) {
       const source = "examples/paragraphs.md",
         desk = folder + "/annotations";
+      const map = folder + "/map.json";
+      execFileSync("python", [
+        "-m",
+        "kgec",
+        "reference-map",
+        source,
+        "examples/grounding.bib",
+        map,
+      ]);
       await launch("python", [
         "-m",
         "kgec",
         "annotate",
         source,
         desk,
+        "--library",
+        "examples/grounding.json",
+        "--references",
+        map,
         "--accounts",
         vault,
       ]);
       await login("Ada");
       await p.getByLabel("Include claim").check();
+      await p.getByText("Synthetic token study", { exact: true }).waitFor();
       assert.equal(await p.getByLabel("Evidence quote").inputValue(), "");
       await click("Use passage");
       assert.equal(
@@ -80,6 +94,7 @@ const { chromium } = require("playwright-core"),
       await click("Send for review");
       await click("Sign out");
       await login("Rae");
+      await p.getByText("Synthetic token study", { exact: true }).waitFor();
       await p
         .getByLabel("Decision reason")
         .fill("The table supports the stated comparison.");

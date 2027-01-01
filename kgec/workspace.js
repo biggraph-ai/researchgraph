@@ -601,6 +601,41 @@ function ratings(a) {
   a.append(box);
 }
 
+function literatureCards(parent, option) {
+  if (!option.citations) return;
+  for (const [heading, rows] of [
+    ["Cited works", option.citations],
+    ["Discovery only", option.discovery],
+  ]) {
+    if (!rows.length) continue;
+    parent.append(
+      el("h3", heading),
+      el(
+        "p",
+        "Check the original publication. Abstract matches are unreviewed.",
+      ),
+    );
+    for (const row of rows) {
+      const label = [
+        row.key && "[" + row.key + "]",
+        row.doi,
+        row.status.replaceAll("_", " "),
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      const n = card(label, el("div", row.title || "No publication record"));
+      const hit = row.passage;
+      if (hit)
+        n.append(
+          el("div", hit.quote, "quote"),
+          flagsNote(hit.flags),
+          details("Abstract offsets and ranking", hit),
+        );
+      parent.append(n);
+    }
+  }
+}
+
 function renderDesk() {
   const { nav, key, blocks, entry, role, options } = state;
   const author = role === "author";
@@ -659,6 +694,10 @@ function renderDesk() {
           "Claim analysis",
           options.find((o) => o.quote === c.quote).frame,
         ),
+      );
+      literatureCards(
+        box,
+        options.find((o) => o.quote === c.quote),
       );
       for (const [number, e] of c.evidence.entries())
         box.append(
@@ -720,6 +759,7 @@ function renderDesk() {
     );
     const evidence = el("div");
     fields.append(details("Claim analysis", option.frame));
+    literatureCards(fields, option);
     const candidates = el("div");
     fields.append(candidates, evidence);
     function addEvidence(saved) {
@@ -739,13 +779,16 @@ function renderDesk() {
       el(
         "p",
         option.candidates.length
-          ? "Ranked by manuscript overlap. Check each passage in context before using it."
+          ? "Ranked manuscript passages. Check each passage in context before using it."
           : "No close matches. Choose a block manually or keep the original.",
       ),
     );
     for (const hit of option.candidates) {
       const n = card("Unreviewed · " + hit.span, hit.quote);
       n.append(
+        hit.cosine != null
+          ? el("p", "Semantic similarity · " + hit.cosine)
+          : "",
         el("p", "Shared terms · " + hit.concepts.join(", ")),
         hit.citations.length
           ? el("p", "Common citation keys · " + hit.citations.join(", "))

@@ -39,7 +39,17 @@ def verify_bundle(folder, source, access):
 
 
 class Desk:
-    def __init__(self, source, directory, access, max_spans=1000, max_chars=140000):
+    def __init__(
+        self,
+        source,
+        directory,
+        access,
+        max_spans=1000,
+        max_chars=140000,
+        *,
+        encoder=None,
+        library=None,
+    ):
         self.src, self.root, self.access = Path(source), Path(directory), access
         self.limit = max_chars
         self.g = ingest(self.src)
@@ -47,11 +57,22 @@ class Desk:
         self.keys = [n["id"] for n in targets(self.g)]
         if not self.keys or len(self.keys) > max_spans:
             raise KGECError("No reviewable prose or paragraph budget exceeded")
-        self.index = Index(self.g)
+        self.index = Index(self.g, encoder)
+        self.library = library
+        if library:
+            library.prepare(self.g, encoder)
         self.suggestions = extract(self.g)["annotations"]
         self.binding = fingerprint(
             [self.g.hash, self.suggestions, access.names, str(self.root.resolve())]
         )
+        if encoder or library:
+            self.binding = fingerprint(
+                [
+                    self.binding,
+                    encoder.identity if encoder else None,
+                    library.identity if library else None,
+                ]
+            )
         if self.root.resolve() in access.path.parents:
             raise KGECError("Keep credentials outside annotation projects")
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -229,6 +250,8 @@ class Desk:
         options = self.options(key)
         for option in options:
             option["frame"] = frame(option["quote"])
+            if self.library:
+                option.update(self.library.ground(key, option["quote"], 3))
             if role == "author":
                 option["candidates"] = self.index.search(key, option["quote"])
         checks = [

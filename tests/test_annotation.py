@@ -62,6 +62,23 @@ class Annotation(unittest.TestCase):
         self.submit()
         return self.act("accept", tech=True, reason="Table supports the definition.")
 
+    def test_library_checkpoint(self):
+        from kgec.literature import Library
+
+        folder = self.root / "literature"
+        library = Library({"works": []})
+        self.app = Desk(self.src, folder, self.access, library=library)
+        self.assertEqual(
+            self.act("view")["options"][0]["citations"][0]["status"], "UNMAPPED"
+        )
+        self.submit()
+        self.assertEqual(
+            self.act("view", tech=True)["options"][0]["citations"][0]["status"],
+            "UNMAPPED",
+        )
+        with self.assertRaises(KGECError):
+            Desk(self.src, folder, self.access)
+
     def test_qualitative(self):
         data = extract(ingest(self.src))["annotations"]
         self.assertEqual(set(data), {A, B})

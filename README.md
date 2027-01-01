@@ -1,4 +1,4 @@
-# KGEC Agent 3.13
+# KGEC Agent 3.14
 **Knowledge-Graph-Grounded Editing Compiler** | Python 3.11+ | runnable reference implementation
 
 KGEC treats academic editing as source-bound patch compilation. It keeps domain concepts, claim obligations, evidence/qualification relationships and author-voice preferences separate. No detector score is used to select or generate a rewrite. The result is review-gated, not a formal guarantee of semantic equivalence.
@@ -17,6 +17,44 @@ python -m kgec --help
 ```
 
 PDF compilation uses PyMuPDF, NumPy and Nimbus Roman fonts. On Debian/Ubuntu install `fonts-urw-base35`; elsewhere set `KGEC_FONT_DIR` to a folder containing the NimbusRoman Regular, Bold and Italic OTFs. Review PDF layout and fonts before approval. Reserve a new output filename for each compilation.
+
+## Local neural retrieval and citation grounding in 3.14
+
+Run `bash examples/grounding.sh` offline. The example builds a reference map from synthetic BibTeX, finds an abstract passage for key 7, leaves key 8 unmapped and verifies the result.
+
+### Optional local model
+
+```sh
+uv sync --locked --extra neural
+. .venv/bin/activate
+python -m kgec model-fetch runs/minilm --allow-download
+bash examples/grounding.sh --model runs/minilm
+```
+
+The downloader retrieves a pinned quantized [MiniLM model](https://huggingface.co/Xenova/all-MiniLM-L6-v2/tree/751bff37182d3f1213fa05d7196b954e230abad9) and tokenizer from Hugging Face. Every load checks both SHA-256 digests. Embeddings run on CPU locally. Without `--model`, retrieval uses the existing lexical index. With the model, candidates qualify through lexical overlap or cosine similarity of at least 0.50. Ranking combines 60% cosine with 40% bounded BM25 for lexical matches. These are experimental ranking weights. Scores do not measure factual support.
+
+### Build and use a literature snapshot
+
+The only search input sent to Europe PMC is the query you type. Use public identifiers or approved terms. The command saves the query with the records. Keep snapshots and reports private. Choose unused output paths.
+
+```sh
+python -m kgec literature 'DOI:"10.1371/journal.pbio.1002295"' runs/library.json --allow-network --limit 5
+python -m kgec reference-map paper.md references.bib runs/refs.json
+for action in evidence verify-evidence; do
+  python -m kgec "$action" paper.md runs/report.json --model runs/minilm \
+    --library runs/library.json --references runs/refs.json
+done
+python -m kgec annotate paper.md runs/desk314 --accounts runs/accounts.json \
+  --model runs/minilm --library runs/library.json --references runs/refs.json
+```
+
+Search reads one page of up to 100 results and retains records with DOIs. For an offline library, use the [example JSON](examples/grounding.json) with bare DOIs, titles and optional plain-text abstracts. The library accepts up to 200 distinct DOIs, 30,000 characters per abstract and one million total record characters. Abstract offsets are zero-based and end-exclusive in the saved text.
+
+The map uses exact BibTeX keys and DOI fields. For numbered references, supply an independently checked JSON object such as `{"source_sha256":"<SHA-256 of the manuscript bytes>","keys":{"7":"10.1234/example"}}`. Numbering is never inferred from BibTeX order. Ranges remain literal. Only citations in analyzed claim quotes are considered. Protected blocks can remain outside claim extraction.
+
+- **Cited works** show one candidate per resolved key. Missing mappings, absent records, metadata-only records and abstracts without a qualifying passage have separate statuses.
+- **Discovery only** shows the best passage per other matching DOI, up to the candidate limit. Omit the map for discovery alone.
+- **Review** remains manual. Read the original work and check context, qualifications and measurements. External matches cannot become reviewed manuscript evidence or insert citations. Restart a desk with the same model, library and map. Changes require a fresh desk. Verification recomputes the report offline with the same inputs and runtime. A matching digest checks consistency and cannot authenticate a publisher.
 
 ## Claim analysis and evidence retrieval in 3.13
 

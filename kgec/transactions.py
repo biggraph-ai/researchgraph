@@ -9,6 +9,9 @@ from .util import KGECError
 
 # Ordered by publication. The document is the commit point for compilation.
 OUTPUTS = {
+    "reference-map": ("output",),
+    "literature": ("output",),
+    "model-fetch": (),
     "evidence": ("report",),
     "verify-evidence": (),
     "validation-report": ("report",),

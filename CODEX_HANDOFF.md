@@ -1,6 +1,6 @@
-# KGEC 3.13 handoff
+# KGEC 3.14 handoff
 
-Phase 13 builds on 3.12 commit `c51d39e`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
+Phase 14 builds on 3.13 commit `182b50c`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
 
 ## Reproduce offline
 
@@ -23,6 +23,7 @@ bash examples/technical.sh
 bash examples/pangram.sh
 bash examples/assembly.sh
 bash examples/evidence.sh
+bash examples/grounding.sh
 ```
 
 Use new filenames for subsequent runs. The replay creates its own fresh directory. CI runs the offline workflow on Python 3.11 and 3.12. Live model and Pangram APIs remain unverified. Keep uploads opt-in and classifier measurements isolated from generation and acceptance.
@@ -118,6 +119,13 @@ Start `bash examples/workspace.sh` for an interactive synthetic run. See README.
 - `evidence.Index` indexes manuscript sentences. `analyze` uses extracted proposals by default or obligations from a supplied reviewed graph. `verify-evidence` recomputes the selected report. Keep all reports private. They can include manuscript text and related claims outside the selected span.
 - `annotation.Desk` supplies candidates to authors and comparison flags for specialist review. The desk still verifies every selected quotation. Never insert a suggestion directly into the reviewed graph. `studio.py` adds a read-only neighborhood for the current claims. These features are separate from signed reviews and compiler inputs.
 - The FAIR pilot measured retrieval coverage only. Independent relevance judgments and real-author participation remain pending.
+
+## Neural retrieval and literature in 3.14
+
+- `neural.py` verifies both pinned MiniLM files before creating the local ONNX session. The neural extra is optional. Review the README before running either network command.
+- `literature.py` separates Europe PMC search from offline analysis. Use explicit key-to-DOI mappings bound to the current source. Preserve the distinction between an unresolved citation, an abstract candidate and a reviewed evidence edge.
+- `evidence.Ranker` serves manuscript and abstract retrieval. Default reports retain the 3.13 format. Optional inputs activate 3.14 and bind desk checkpoints to the retrieval configuration. Reproduce with the same runtime and hardware when comparing floating point scores.
+- The public FAIR pilot verified retrieval and replay. No author judgments were collected. Inspect relevance and missing citations before tuning thresholds. Include counterexamples where similar language reverses a finding.
 
 ## Next phase
 

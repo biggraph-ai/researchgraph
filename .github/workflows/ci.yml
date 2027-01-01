@@ -35,6 +35,7 @@ jobs:
           bash examples/pangram.sh
           bash examples/assembly.sh
           bash examples/evidence.sh
+          bash examples/grounding.sh
           python -m kgec pilot examples/paragraphs.md runs/pilot.json
           python -m kgec extract examples/paragraphs.md runs/quantitative.json --quantitative-only
           node --check kgec/workspace.js
