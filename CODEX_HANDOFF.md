@@ -32,7 +32,7 @@ Use new filenames for subsequent runs. The replay creates its own fresh director
 
 - `schemas.py` defines strict Pydantic contracts and exports JSON Schema. `config.py` validates local limits. The CLI uses `transactions.py` for exclusive publication. Register any new command's outputs there.
 - `review-annotations` records explicit source-bound approval of a checked mapping or corrected suggestion envelope. Rebuild pre-3.4 artifacts after checking all source anchors. Graph construction checks reviewed claims, policies, relationships and structural metadata. Source verification re-extracts the manuscript before planning and compilation.
-- Context includes the full connected dependency set, excluding document membership and reading order from traversal. A patch depends on this context. Disconnected graph changes can preserve approvals.
+- Context includes the connected dependency set, excluding document membership and reading order from traversal. Shared concepts and evidence passages are leaves, so reuse does not pull in unrelated claims. A patch depends on this context. Disconnected graph changes can preserve approvals.
 - Review and feedback history use new files with `--previous`. Preserve all past rejections. Standalone CLI reviewer labels remain self-attested. Local file hashes cannot authenticate a reviewer or prevent omission of history.
 - The compiler renders verified bytes. CLI publication links the report before the document, with rollback on handled errors. Hard links are required. Crash recovery and durable multi-file transactions remain open.
 

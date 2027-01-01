@@ -7,7 +7,7 @@ from graphlib import CycleError, TopologicalSorter
 
 from .graph import verify_source
 from .schemas import Outline, ParaSubgraph, check
-from .util import KGECError, canonical, fingerprint
+from .util import ContextBudget, KGECError, canonical, fingerprint
 
 
 def _neighbor(rows, index):
@@ -131,8 +131,9 @@ def _snapshot(g, pid, outline, objective, preferences, max_chars):
     data["prerequisite_claims"] = sorted(required - set(data["claims"]))
     ids = g.closure(required)
     # Include structural anchors locally, without traversing PART_OF to other sections.
+    # Evidence quoted by unrelated claims stays out. Its block already holds the text.
     for node in g.nodes.values():
-        if node.get("anchor", {}).get("span") in ids:
+        if node["type"] != "evidence" and node.get("anchor", {}).get("span") in ids:
             ids.add(node["id"])
     nodes = [g.nodes[k] for k in sorted(ids)]
     edges = sorted(
@@ -157,8 +158,8 @@ def _snapshot(g, pid, outline, objective, preferences, max_chars):
         missing_evidence=missing,
         status="REVIEW_REQUIRED" if missing or conflicts else "READY_TO_DRAFT",
     )
-    if len(canonical(data)) > max_chars:
-        raise KGECError(
+    if max_chars is not None and len(canonical(data)) > max_chars:
+        raise ContextBudget(
             "Paragraph context exceeds budget. No dependencies were truncated."
         )
     return deepcopy(data)
