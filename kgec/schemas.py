@@ -335,6 +335,8 @@ class Screen(Strict):
 
 
 class Voice(Strict):
+    author_id: Text | None = None
+    profile_hash: Hash | None = None
     role: Text
     source_features: dict[str, float]
     candidate_features: dict[str, float]
@@ -403,6 +405,12 @@ def check_plan(data):
     check(Plan, data)
     expected = []
     for p in data["patches"]:
+        voice = p["voice_measure"]
+        if (
+            voice.get("profile_hash")
+            and voice["profile_hash"] != data["profile_sha256"]
+        ):
+            raise KGECError("Voice profile mismatch")
         if (
             fingerprint({k: v for k, v in p.items() if k != "patch_hash"})
             != p["patch_hash"]
@@ -434,7 +442,13 @@ def check_reviews(rows):
 if __name__ == "__main__":
     import sys
 
+    from .voice_models import Preference, Profile, Rules, Sample
+
     for name, model in {
+        "corpus": list[Sample],
+        "terminology": Rules,
+        "profile": Profile,
+        "memory": list[Preference],
         "annotations": Annotations,
         "suggestions": Suggestions,
         "approval": Approval,
@@ -446,6 +460,10 @@ if __name__ == "__main__":
     }.items():
         data = TypeAdapter(model).json_schema()
         version = {
+            "corpus": "3.5",
+            "profile": "3.5",
+            "memory": "3.5",
+            "terminology": "3.5",
             "outline": "3.3",
             "paragraph": "3.4",
             "approval": "3.4",

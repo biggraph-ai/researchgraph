@@ -1,4 +1,4 @@
-# KGEC Agent 3.4
+# KGEC Agent 3.5
 **Knowledge-Graph-Grounded Editing Compiler** | Python 3.11+ | runnable reference implementation
 
 KGEC treats academic editing as source-bound patch compilation. It keeps domain concepts, claim obligations, evidence/qualification relationships and author-voice preferences separate. No detector score is used to select or generate a rewrite. The result is review-gated, not a formal guarantee of semantic equivalence.
@@ -15,6 +15,58 @@ python -m kgec --help
 ```
 
 PDF compilation uses PyMuPDF, NumPy and Nimbus Roman fonts. On Debian/Ubuntu install `fonts-urw-base35`; elsewhere set `KGEC_FONT_DIR` to a folder containing the NimbusRoman Regular, Bold and Italic OTFs. Review PDF layout and fonts before approval. Reserve a new output filename for each compilation.
+
+## Author voice and preferences in 3.5
+
+Run `bash examples/voice.sh` for an offline walkthrough. It simulates consent and review on synthetic data. Open the printed run directory and read `brief.md` beside `comparison.json`. The brief pairs graph obligations with optional examples from the same rhetorical role. The author writes the paragraph and decides which preferences apply.
+
+### Build a private reference
+
+Use a JSON array in a private directory. Each row represents one passage. Replace the illustrative values below with verified, authorized writing before use.
+
+```json
+[
+  {"author_id":"Author-ID","document_id":"paper-a","role":"results","split":"train","consent":true,"provenance":"author_verified","share_with_model":false,"text":"We measured response time under load."},
+  {"author_id":"Author-ID","document_id":"paper-b","role":"results","split":"heldout","consent":true,"provenance":"author_verified","text":"Latency varied across trials."}
+]
+```
+
+Use a stable document ID across excerpts. Reserve whole documents for evaluation before building the profile. Each selected row requires explicit consent. Only `author_verified` rows contribute. The engine counts and excludes `unverified`, `provisional`, `generated` and `synthetic_example_not_author` rows. It rejects normalized duplicate passages and conflicting document splits within the selected author. It cannot detect paraphrases or authenticate provenance. Missing author IDs map to `local` for single-author legacy corpora. Specify `--author` for mixed files.
+
+An optional `rules.json` groups preferred terms, equivalent expressions and discouraged phrases by role.
+
+```json
+{"author_id":"Author-ID","roles":{"results":{"preferred":{"latency":["response time","delay"]},"avoid":["obviously"]}}}
+```
+
+Use UTF-8 text files for queries and comparisons. Use new output paths on each run.
+
+```sh
+python -m kgec profile corpus.json runs/voice.json --author Author-ID --rules rules.json
+python -m kgec voice retrieve runs/voice.json query.txt runs/examples.json --role results --limit 3 --exclude-document paper-current
+python -m kgec voice compare runs/voice.json before.txt after.txt runs/style.json --role results
+python -m kgec voice evaluate runs/voice.json runs/heldout.json
+python -m kgec brief paper.tex runs/graph.json runs/snapshot.json --profile runs/voice.json --author Author-ID --output runs/private-brief.md
+```
+
+- Retrieval combines TF-IDF cosine similarity with shared concepts from the role dictionary. It returns up to one matching passage per document, excludes exact query matches and runs locally. Synonyms outside the dictionary may be missed. `--exclude-document` filters retrieved examples only. Leave the current manuscript out of training for independent comparison.
+- The role reference averages passages within each document, then weights documents equally. With one or two verified training documents it is provisional. Three or more yield a documented reference. Missing references yield null distances. Held-out text stays in the original corpus. The profile retains its digest, document ID, role, features and distance.
+- Compare reports show source, candidate, reference, changes and possible term substitutions. Distance is the root mean square of feature differences scaled by the larger of one and the absolute reference value. Sentence boundaries, subordination, transitions, hedges and citations use English-oriented heuristics. Review differences in context. A smaller distance carries no approval or authorship claim.
+
+### Feedback and privacy
+
+Use the profile author ID as the reviewer when adding a preference. The review and `learn` commands below bind explicit feedback to a patch and role. Supply the complete review history so rejections suppress corresponding preferences. Use `learn --previous` to carry memory forward. Add `--memory runs/author_memory.json` to `brief` or `plan` to use the selected memory. It replaces any embedded memory for that invocation. To withdraw a preference, rebuild memory from the retained approvals. The manuscript still requires separate author and technical approvals.
+
+Model calls require explicit authorization. `plan --model --allow-model-upload` sends the manuscript context and keeps profile guidance local by default. Adding `--allow-voice-upload` also shares the selected role's terms and preferences and up to three retrieved examples of at most 2,000 characters each. Each shared example must individually set `share_with_model` to true. Review terms and feedback for sensitive details before enabling this option. Classifier measurements stay outside the engine.
+
+Profiles contain training prose. Keep corpora, profiles, memory, retrieval results, plans and briefs private. Hashes detect changes but provide no identity verification or encryption. Rebuild pre-3.5 profiles from the authorized corpus and regenerate memory from reviewed records. A new revision uses a complete replacement corpus and inherits prior rules and memory unless replaced. For example, use one of these commands.
+
+```sh
+python -m kgec profile updated.json runs/v2.json --author Author-ID --previous runs/voice.json
+python -m kgec voice forget runs/voice.json runs/reduced.json --document paper-a
+```
+
+Forgetting recomputes references and evaluation in a new file. Remove withdrawn rows from future corpora too. To unlink one validated profile, use `python -m kgec voice delete runs/voice.json --author Author-ID --confirm-hash FULL_PROFILE_HASH` with its exact `profile_hash`. Earlier revisions, original corpora, memory, exports, remote copies and backups require separate cleanup.
 
 ## Document ingestion and LaTeX
 
@@ -165,7 +217,7 @@ Inspect the complete suggestion file. Correct the annotations, remove any spans 
 ```sh
 python -m kgec review-annotations source.pdf runs/checked.json runs/approved.json --reviewer Author-ID
 python -m kgec ingest source.pdf runs/graph.json --annotations runs/approved.json
-python -m kgec profile corpus.json runs/profile.json
+python -m kgec profile corpus.json runs/profile.json --author Author-ID
 python -m kgec plan source.pdf runs/graph.json runs/plan.json --model --allow-model-upload --semantic-screen --profile runs/profile.json
 ```
 
@@ -202,7 +254,6 @@ Each locked text has a hash and span offsets. Detector windows whose returned of
 
 ## Measured author voice and fidelity
 
-* Corpus JSON is an array of examples with document ID, whole-document train/heldout split, rhetorical role, consent, provenance, and text. Use independently verified author-written material for real validation, not AI classifications. Exact training/heldout overlap and document overlap are rejected. Three distinct verified training documents per role is a minimal descriptive threshold, not a validated author-identification method.
 * Feature distances (sentence and word lengths, selected function words, punctuation) are descriptive, not a target or proof. Human blinded assessments remain decisive. Generate randomized pairs and store the key separately. Record 1–5 voice and fidelity ratings from real reviewers using `ratings`; missing ratings stay null.
 * The mutation harness tests fixed known changes to numbers, signs, units, qualifiers, citations, comparative direction and scope. It does not claim arbitrary factual drift can be detected. Literal obligations must be supplied for semantic conditions; exact numbers and citation strings alone cannot establish semantic equivalence.
 * Approval checks bind the patch to source bytes, source span, graph context and candidate. The renderer compares original/edited text, page count, vector drawing count and pixels outside permitted edit regions. These validate preservation within the implemented scope, not scientific validity or proof replay.

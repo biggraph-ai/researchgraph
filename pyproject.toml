@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kgec-agent"
-version = "3.4.0"
+version = "3.5.0"
 description = "Knowledge-graph-grounded, review-gated academic editing compiler"
 requires-python = ">=3.11"
 dependencies = [

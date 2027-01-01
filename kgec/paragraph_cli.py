@@ -2,7 +2,7 @@
 
 import json
 
-from . import subgraphs
+from . import subgraphs, voice_cli
 from .graph import Graph
 from .util import atomic_write, load, save
 
@@ -14,6 +14,7 @@ def register(sub):
     for action in ("build", "inspect", "validate", "impact", "brief"):
         if action == "brief":
             q = sub.add_parser("brief", help="Write a validated Markdown writing brief")
+            voice_cli.options(q)
         else:
             q = commands.add_parser(action)
             q.set_defaults(cmd="subgraph " + action)
@@ -69,4 +70,14 @@ def execute(args, settings):
     if action == "validate":
         subgraphs.validate(g, args.source, p, **options)
         return "READY_TO_DRAFT  " + p["version_hash"]
-    atomic_write(args.output, subgraphs.brief(g, args.source, p, **options))
+    atomic_write(
+        args.output,
+        subgraphs.brief(
+            g,
+            args.source,
+            p,
+            profile=voice_cli.selected(args),
+            exclude_document=args.exclude_document,
+            **options,
+        ),
+    )

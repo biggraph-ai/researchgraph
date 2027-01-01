@@ -288,7 +288,9 @@ def impact(g, source, snapshots, *, outline=None, max_chars=140000):
     return results
 
 
-def brief(g, source, p, *, outline=None, max_chars=140000):
+def brief(
+    g, source, p, *, outline=None, max_chars=140000, profile=None, exclude_document=None
+):
     """Render only revalidated inputs. Escape untrusted prose for Markdown."""
     validate(g, source, p, outline=outline, max_chars=max_chars)
     lines = []
@@ -432,6 +434,29 @@ def brief(g, source, p, *, outline=None, max_chars=140000):
             item("Relationship", f"{edge['from']} {edge['type']} {edge['to']}")
     if len(lines) > references_start:
         lines[references_start:references_start] = ["", "## Connected references", ""]
+    if profile:
+        from .voice import retrieve
+
+        role = p["role"]
+        query = (
+            p["objective"]
+            + " "
+            + " ".join(n["text"] for n in p["nodes"] if n["id"] == p["span"])
+        )
+        examples = retrieve(profile, role, query, exclude_document=exclude_document)
+        heading("Optional author guidance")
+        ref = profile["profiles"].get(role, {})
+        item("Profile", profile["profile_hash"])
+        item("Reference", ref.get("status", "unavailable"))
+        for pref in ref.get("approved_preferences", []):
+            item("Author preference", pref)
+        terms = profile["rules"]["roles"].get(role, {})
+        for term in terms.get("preferred", {}):
+            item("Preferred term", term)
+        for term in terms.get("avoid", []):
+            item("Avoid", term)
+        for row in examples:
+            item("Writing example", row["document_id"] + " · " + row["text"])
     heading("Provenance")
     item("Source SHA-256", p["source_sha256"])
     item("Paragraph SHA-256", p["version_hash"])

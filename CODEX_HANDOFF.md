@@ -1,6 +1,6 @@
-# KGEC 3.4 handoff
+# KGEC 3.5 handoff
 
-Phase 4 builds on 3.3 commit `7570dc5`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
+Phase 5 builds on 3.4 commit `0859999`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
 
 ## Reproduce offline
 
@@ -16,6 +16,7 @@ bash examples/replay.sh
 bash examples/research.sh
 bash examples/paragraphs.sh
 bash examples/ingestion.sh
+bash examples/voice.sh
 ```
 
 Use new filenames for subsequent runs. The replay creates its own fresh directory. CI runs the offline workflow on Python 3.11 and 3.12. Live model and Pangram APIs remain unverified. Keep uploads opt-in and classifier measurements isolated from generation and acceptance.
@@ -47,6 +48,12 @@ Use new filenames for subsequent runs. The replay creates its own fresh director
 - LaTeX is parsed offline. Do not execute untrusted manuscripts or follow include commands. Mixed syntax paragraphs and unknown environments stay protected. The separate bibliography command accepts an explicit BibTeX path.
 - Word edits are limited to simple text runs. Column detection is heuristic. PDF replacement uses Nimbus Roman and can fail conservatively. See README.md for limitations and TEST_RESULTS.md for observed checks.
 
+## Author voice
+
+- Use `voice_models.py` for the 3.5 contracts, `voice.py` for profile revisions, evaluation and explicit preference learning, and `retrieval.py` for local concept and TF-IDF retrieval. Rebuild older profiles and preference files. The 3.2 plan accepts optional voice identity and profile hash fields.
+- Keep training, evaluation and external measurements separate. Only verified and consented training passages can appear in a brief. Model sharing requires both upload flags and per-example permission. Terms and explicit preferences accompany opted-in voice requests.
+- Briefs can contain private examples. Store them separately from graph snapshots. Forgetting produces a revision, while confirmed deletion removes a single profile file. See README.md for cleanup boundaries.
+
 ## Next phase
 
-Build consented, author-specific voice profiles and scoped preference memory. Separate verified and provisional samples, maintain whole-document splits, and keep external measurements isolated. Preserve the author and technical approval gates. Later phases cover writing sessions, independent technical review, provider integrations and manuscript assembly.
+Build an author-led writing session around each validated ParaSubgraph. Preserve authored drafts and revision history, show evidence and optional guidance, and revalidate dependencies before review. Keep both patch approvals mandatory and classifier measurements separate.

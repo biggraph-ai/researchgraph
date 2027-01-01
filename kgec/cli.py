@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import paragraph_cli
+from . import paragraph_cli, voice_cli
 from .compiler import approvals_for, compile_document, plan, validate_plan
 from .config import Settings
 from .evaluate import blind_pairs, compare_measurements, mutations
@@ -18,7 +18,7 @@ from .research import conflicts, extract, query, visualization
 from .schemas import check_plan, check_reviews
 from .transactions import transaction
 from .util import KGECError, digest, load, save
-from .voice import attach_preferences, build_profile, learn_preferences, rating_summary
+from .voice import build_profile, learn_preferences, rating_summary
 
 
 def main(argv=None):
@@ -28,6 +28,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
 
     paragraph_cli.register(sub)
+    voice_cli.register(sub)
 
     def cmd(n, *args):
         q = sub.add_parser(n)
@@ -39,15 +40,18 @@ def main(argv=None):
     q.add_argument("--annotations")
     q = cmd("review-annotations", "source", "draft", "approved")
     q.add_argument("--reviewer", required=True)
-    cmd("profile", "corpus", "profile")
+    q = cmd("profile", "corpus", "profile")
+    q.add_argument("--author")
+    q.add_argument("--rules")
+    q.add_argument("--previous")
     q = cmd("suggest-annotations", "source", "suggestions")
     q.add_argument("--span", action="append", required=True)
     q.add_argument("--allow-model-upload", action="store_true")
     q = cmd("plan", "source", "graph", "plan")
     q.add_argument("--replay")
     q.add_argument("--model", action="store_true")
-    q.add_argument("--profile")
-    q.add_argument("--memory")
+    voice_cli.options(q)
+    q.add_argument("--allow-voice-upload", action="store_true")
     q.add_argument("--allow-model-upload", action="store_true")
     q.add_argument("--semantic-screen", action="store_true")
     q.add_argument("--max-spans", type=int, default=None)
@@ -102,6 +106,8 @@ def main(argv=None):
 
 
 def execute(args, settings):
+    if hasattr(args, "voice_action"):
+        return voice_cli.execute(args, settings)
     if hasattr(args, "paragraph_action"):
         return paragraph_cli.execute(args, settings)
     if args.cmd == "bibliography":
@@ -133,7 +139,15 @@ def execute(args, settings):
             ).raw,
         )
     elif args.cmd == "profile":
-        save(args.profile, build_profile(load(args.corpus)))
+        save(
+            args.profile,
+            build_profile(
+                load(args.corpus),
+                author=args.author,
+                rules=load(args.rules) if args.rules else None,
+                previous=load(args.previous) if args.previous else None,
+            ),
+        )
     elif args.cmd == "suggest-annotations":
         save(
             args.suggestions,
@@ -157,9 +171,13 @@ def execute(args, settings):
             if args.semantic_screen
             else None
         )
-        profile = load(args.profile) if args.profile else {}
-        if args.memory:
-            profile = attach_preferences(profile, load(args.memory))
+        profile = voice_cli.selected(args)
+        if args.allow_voice_upload and not (
+            args.model and args.allow_model_upload and profile
+        ):
+            raise KGECError(
+                "Voice sharing requires a profile or memory and an authorized model"
+            )
         data = plan(
             g,
             args.source,
@@ -168,6 +186,8 @@ def execute(args, settings):
             reviewer,
             settings.max_spans if args.max_spans is None else args.max_spans,
             settings.max_chars,
+            allow_voice_upload=args.allow_voice_upload,
+            exclude_document=args.exclude_document,
         )
         save(args.plan, data)
         return f"{len(data['patches'])} patches pending human review"
@@ -180,6 +200,12 @@ def execute(args, settings):
         if args.preference:
             if args.role != "author" or args.decision != "approve":
                 raise KGECError("Only approved author feedback can be learned")
+            if any(
+                p["voice_measure"].get("author_id") not in (None, args.reviewer)
+                for p in data["patches"]
+                if p["span"] in args.span
+            ):
+                raise KGECError("Preference must come from the profile author")
             for r in records:
                 r["preference"] = args.preference
         save(args.reviews, check_reviews(existing + records))

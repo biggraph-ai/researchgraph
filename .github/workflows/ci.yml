@@ -29,3 +29,4 @@ jobs:
           bash examples/research.sh
           bash examples/paragraphs.sh
           bash examples/ingestion.sh
+          bash examples/voice.sh

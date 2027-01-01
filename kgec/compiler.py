@@ -10,7 +10,7 @@ from .ingestion import safe_candidate
 from .render import pdf_output, text_output
 from .schemas import check_plan, check_reviews
 from .util import KGECError, compact, digest, fingerprint, now
-from .voice import measure
+from .voice import guidance, measure, validate_profile
 
 
 def check_candidate(span, html, claims, context):
@@ -42,10 +42,21 @@ def check_candidate(span, html, claims, context):
 
 
 def plan(
-    g, source, provider, profile=None, reviewer=None, max_spans=1000, max_chars=140000
+    g,
+    source,
+    provider,
+    profile=None,
+    reviewer=None,
+    max_spans=1000,
+    max_chars=140000,
+    *,
+    allow_voice_upload=False,
+    exclude_document=None,
 ):
     verify_source(g, source)
-    profile = profile or {}
+    profile = {} if profile is None else profile
+    if profile != {}:
+        validate_profile(profile)
     if max_spans < 0 or max_chars <= 0:
         raise KGECError("Invalid compiler budget")
     decisions = []
@@ -57,7 +68,17 @@ def plan(
                 raise KGECError("No claim obligations")
             ctx = g.editing_context(s["id"], max_chars)
             proposals = provider.propose(
-                s, ctx, profile.get("profiles", {}).get(s["role"], {})
+                s,
+                ctx,
+                guidance(
+                    profile,
+                    s["role"],
+                    s["text"],
+                    external=True,
+                    exclude_document=exclude_document,
+                )
+                if allow_voice_upload
+                else {},
             )
             chosen = None
             for candidate in proposals[:2]:
@@ -120,7 +141,7 @@ def plan(
             "graph_sha256": g.hash,
             "patches": patches,
             "decisions": decisions,
-            "profile_sha256": fingerprint(profile),
+            "profile_sha256": profile.get("profile_hash") or fingerprint(profile),
             "created": now(),
         }
     )

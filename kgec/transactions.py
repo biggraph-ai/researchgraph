@@ -9,6 +9,11 @@ from .util import KGECError
 
 # Ordered by publication. The document is the commit point for compilation.
 OUTPUTS = {
+    "voice retrieve": ("output",),
+    "voice compare": ("output",),
+    "voice evaluate": ("output",),
+    "voice forget": ("output",),
+    "voice delete": (),
     "bibliography": ("report",),
     "subgraph build": ("output",),
     "subgraph validate": (),
