@@ -6,6 +6,7 @@ from copy import deepcopy
 from graphlib import CycleError, TopologicalSorter
 
 from .graph import verify_source
+from .ingestion.locks import flat, literals
 from .schemas import Outline, ParaSubgraph, check
 from .util import ContextBudget, KGECError, canonical, fingerprint
 
@@ -34,6 +35,18 @@ def _outline(g, pid, outline):
             g.nodes.get(k, {}).get("type") != "claim_obligation" for k in claims
         ):
             raise KGECError("Expected unique, reviewed claim IDs")
+        for cid in claims:
+            claim = g.nodes[cid]
+            owner = next(
+                g.nodes[e["to"]] for e in g.out[cid] if e["type"] == "EXTRACTED_FROM"
+            )
+            wording = flat(claim.get("quote") or claim["assertion"])
+            if owner["format"] in {"tex", "md"} and any(
+                x in wording for x in literals(owner)
+            ):
+                raise KGECError(
+                    "Outlines cannot use claims with inline citations, math or formatting yet"
+                )
         dag[row["id"]] = deps
     try:
         order = list(TopologicalSorter(dag).static_order())
@@ -339,6 +352,8 @@ def brief(
     neighbor("previous", "Previous")
     if p["span"]:
         item("Current paragraph", g.nodes[p["span"]]["text"])
+        for literal in literals(g.nodes[p["span"]]):
+            item("Keep exactly as written, in this order", literal)
     neighbor("following", "Following")
     if p["depends_on"]:
         item("Direct dependencies", ", ".join(p["depends_on"]))

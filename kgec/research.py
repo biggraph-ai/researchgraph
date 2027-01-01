@@ -45,13 +45,13 @@ CUES = [
 
 
 def targets(graph):
-    from .graph import is_formal
+    from .graph import formal
 
     for block in graph.spans:
         text = block["text"]
         if re.fullmatch("references", text.strip(), re.IGNORECASE):
             break
-        if block["kind"] == "prose" and not is_formal(text):
+        if block["kind"] == "prose" and not formal(block):
             yield block
 
 
@@ -262,6 +262,14 @@ def materialize(items, annotations, nodes, edges):
                 at = unique_offset(blocks[target], quote)
                 eid = mention("evidence", target, at, quote)
                 edge(cid, "SUPPORTED_BY", eid)
+            quote = claim.get("quote")
+            if quote and text.count(quote) == 1:
+                # Author-key citations are anchored by the document syntax.
+                at = text.index(quote)
+                for token in block.get("marks", []):
+                    a, b = token["start"], token["end"]
+                    if token["kind"] == "citation" and at <= a and b <= at + len(quote):
+                        edge(cid, "CITES", f"citation:{sid}:{a}:{b}")
             fact = claim.get("fact")
             if not fact:
                 if claim.get("category"):

@@ -5,7 +5,9 @@ import re
 from pylatexenc import latexwalker as lw
 from pylatexenc.macrospec import MacroSpec
 
+from ..science import UNIT
 from ..util import KGECError
+from .locks import masked, merge
 
 HEADINGS = (
     "part",
@@ -59,6 +61,21 @@ ENVIRONMENTS = {
     "figure": "figure",
     "thebibliography": "bibliography",
 }
+FORMATS = {
+    "emph",
+    "textbf",
+    "textit",
+    "textrm",
+    "textsc",
+    "textsf",
+    "texttt",
+    "textsubscript",
+    "textsuperscript",
+    "underline",
+}
+ESCAPED = set("%&$#_{}")
+SPACES = {"~", "\\,"}
+LIGATURES = {"``", "''", "--", "---"}
 SPECIAL = re.compile(r"[\\{}$%#&_^~\x00-\x08\x0b\x0c\x0e-\x1f]")
 BLANK = re.compile(r"\r?\n[ \t]*\r?\n")
 
@@ -67,6 +84,7 @@ def parse(text):
     context = lw.get_default_latex_context_db()
     specs = [MacroSpec(name, "*[[{" if name in CITES else "*[{") for name in COMMANDS]
     specs.extend(MacroSpec(name, "*[{") for name in HEADINGS)
+    specs.extend(MacroSpec(name, "{") for name in FORMATS)
     context.add_context_category("kgec", macros=specs, prepend=True)
     try:
         nodes, _, length = lw.LatexWalker(
@@ -113,6 +131,70 @@ def marks(nodes, base):
             )
 
 
+def _children(n):
+    yield from getattr(n, "nodelist", None) or []
+    if getattr(n, "nodeargd", None):
+        yield from (a for a in n.nodeargd.argnlist if a)
+
+
+def _lockable(n):
+    """Accept known inline syntax only. Anything else protects the paragraph."""
+    if isinstance(n, lw.LatexMathNode):
+        # A comment would swallow prose if the author puts the formula on one line.
+        pending = [n]
+        while pending:
+            node = pending.pop()
+            if isinstance(node, lw.LatexCommentNode) or (
+                getattr(node, "macroname", None) in COMMANDS
+            ):
+                return False
+            pending.extend(_children(node))
+        return n.displaytype == "inline"
+    if isinstance(n, lw.LatexSpecialsNode):
+        return n.specials_chars in LIGATURES | {"~"}
+    if not isinstance(n, lw.LatexMacroNode):
+        return False
+    name = n.macroname
+    if name in ESCAPED or name == ",":
+        return True
+    if name not in CITES | REFS | FORMATS:
+        return False
+    args = [a for a in n.nodeargd.argnlist if a]
+    if not args or not isinstance(args[-1], lw.LatexGroupNode):
+        return False
+    return all(
+        isinstance(child, lw.LatexCharsNode) or _lockable(child)
+        for arg in args
+        for child in (arg.nodelist if isinstance(arg, lw.LatexGroupNode) else [arg])
+    )
+
+
+def _range(text, n, lo, hi):
+    """Widen syntax that sits inside a word or joins a number to its unit."""
+    a, b = n.pos, n.pos + n.len
+    # A macro without arguments owns its trailing space in the syntax tree.
+    b -= len(text[a:b]) - len(text[a:b].rstrip())
+    name = text[a:b]
+    left = re.search(r"(?:\d[\d.,]*|\w+)$", text[lo:a])
+    if name in SPACES:
+        number = left and left.group()[0].isdigit()
+        if number or text[lo:a].endswith(("$", "\\)")):
+            unit = re.match(r"[^\W\d_][\w/²³-]*|\d[\d.,]*", text[b:hi])
+            return lo + left.start() if number else a, b + (unit.end() if unit else 0)
+    elif name not in {"``", "''"} and _name(n) not in CITES | REFS:
+        right = re.match(r"\w+(?:[.,]\d+)*", text[b:hi])
+        a = lo + left.start() if left else a
+        b += right.end() if right else 0
+        if isinstance(n, lw.LatexMathNode):
+            unit = re.match(rf"\s+{UNIT}(?!\w)", text[b:hi])
+            b += unit.end() if unit else 0
+    return a, b
+
+
+def _name(n):
+    return getattr(n, "macroname", None)
+
+
 def latex_blocks(text):
     roots = parse(text)
     docs = [n for n in roots if getattr(n, "environmentname", None) == "document"]
@@ -142,8 +224,19 @@ def latex_blocks(text):
 
         def flush(end):
             nonlocal start
-            protected = bool(pending) or SPECIAL.search(text[start:end])
-            add(start, end, "protected" if protected else "prose", pending)
+            raw = text[start:end]
+            first = start + len(raw) - len(raw.lstrip())
+            locked = []
+            if all(_lockable(n) for n in pending):
+                locked = [
+                    {"start": r["start"] - first, "end": r["end"] - first}
+                    for r in merge(_range(text, n, start, end) for n in pending)
+                ]
+            protected = len(locked) < bool(pending) or SPECIAL.search(
+                masked(text[first:end], locked)
+            )
+            extra = {"locked": locked} if locked and not protected else {}
+            add(start, end, "protected" if protected else "prose", pending, **extra)
             pending.clear()
             start = end
 

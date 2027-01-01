@@ -149,7 +149,15 @@ class Mark(Strict):
     keys: list[Text] = Field(default_factory=list)
 
 
+class LockedRange(Strict):
+    """A range inside a block that every edit must keep verbatim."""
+
+    start: int = Field(ge=0)
+    end: int = Field(gt=0)
+
+
 class Block(Strict):
+    locked: list[LockedRange] = Field(default_factory=list)
     fields: dict[Text, str] = Field(default_factory=dict)
     format: Literal["tex", "bib", "pdf", "docx", "md", "txt"]
     kind: Literal[

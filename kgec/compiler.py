@@ -8,6 +8,7 @@ from . import technical
 from .graph import verify_source
 from .guards import test
 from .ingestion import safe_candidate
+from .ingestion.locks import flat
 from .render import pdf_output, text_output
 from .schemas import check_plan, check_reviews
 from .util import KGECError, compact, digest, fingerprint, now
@@ -36,9 +37,9 @@ def check_candidate(span, html, claims, context):
                 "figure",
             }
         ):
-            checks["preserve:" + node["id"]] = text.count(node["text"]) == span[
-                "text"
-            ].count(node["text"])
+            checks["preserve:" + node["id"]] = flat(text).count(
+                flat(node["text"])
+            ) == flat(span["text"]).count(flat(node["text"]))
     return checks, text
 
 

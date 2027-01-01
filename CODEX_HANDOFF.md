@@ -52,8 +52,8 @@ Use new filenames for subsequent runs. The replay creates its own fresh director
 ## Document ingestion
 
 - `kgec/ingestion/` implements TXT, Markdown, LaTeX, BibTeX, DOCX and PDF adapters. The same inventory drives approval binding, graph reconstruction, source verification and output checks. Keep structure metadata in the block schema and graph fingerprint.
-- LaTeX is parsed offline. Do not execute untrusted manuscripts or follow include commands. Mixed syntax paragraphs and unknown environments stay protected. The separate bibliography command accepts an explicit BibTeX path.
-- Word edits are limited to simple text runs. Column detection is heuristic. PDF replacement uses Nimbus Roman and can fail conservatively. See README.md for limitations and TEST_RESULTS.md for observed checks.
+- LaTeX is parsed offline. Do not execute untrusted manuscripts or follow include commands. Known inline syntax becomes `locked` ranges on an editable block. `ingestion/locks.py` holds the shared helpers, and `safe_candidate` reparses each draft and requires identical locked text in order. Unknown macros, comments, groups and unknown environments still protect the whole block. Extend the list of known syntax only with tests for changed, dropped and reordered expressions. The separate bibliography command accepts an explicit BibTeX path.
+- Word edits are limited to plain text runs. Formatted phrases are locked and must be unambiguous, because the writer finds them again by text. Column detection is heuristic. PDF replacement uses Nimbus Roman and can fail conservatively. See README.md for limitations and TEST_RESULTS.md for observed checks.
 
 ## Author voice
 

@@ -44,7 +44,7 @@ def _issues(base, text, failed):
         "quantity_units": "Check each value and its unit together.",
         "multiple_measurements": "Keep sentences with several measurements intact.",
         "changed_from_source": "Keep the existing paragraph if no edit is needed.",
-        "source_syntax": "Use plain prose and preserve the source format.",
+        "source_syntax": "Keep each citation, formula and formatted phrase exactly as written and in its original order. Use plain prose for everything else.",
     }
     lines.extend(tips[key] for key in failed if key in tips)
     lines.append("Failed checks · " + ", ".join(failed))

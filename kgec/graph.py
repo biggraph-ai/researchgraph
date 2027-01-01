@@ -8,6 +8,7 @@ from copy import deepcopy
 from typing import get_args
 
 from .ingestion import binding, source_spans
+from .ingestion.locks import masked
 from .research import materialize
 from .schemas import Annotations, Approval, GraphData, Relation, Suggestions, check
 from .util import ContextBudget, KGECError, digest, fingerprint, load, now
@@ -57,6 +58,7 @@ class Graph:
                     "level",
                     "column",
                     "marks",
+                    "locked",
                     "keys",
                     "fields",
                 )
@@ -251,6 +253,11 @@ def is_formal(text):
     )
 
 
+def formal(block):
+    """Judge the prose alone. Locked inline syntax is kept verbatim by the guards."""
+    return is_formal(masked(block["text"], block.get("locked", [])))
+
+
 def ingest(path, annotations=None):
     h, items = source_spans(path)
     if not items:
@@ -308,9 +315,9 @@ def build(h, items, review):
         text = i["text"]
         if re.match(r"(?i)^references\s*$", text.strip()):
             refs = True
-        formal = refs or i["kind"] != "prose" or is_formal(text)
+        fixed = refs or i["kind"] != "prose" or formal(i)
         a = annotations.get(nid, {})
-        if a and formal:
+        if a and fixed:
             raise KGECError("Cannot annotate structurally protected span: " + nid)
         claims = a.get("claims", [])
         if a and not claims:
@@ -320,7 +327,7 @@ def build(h, items, review):
             "type": "source_block",
             "sha256": digest(text),
             "policy": "EDIT_CANDIDATE" if a else "KEEP",
-            "protected": formal or not a,
+            "protected": fixed or not a,
             "role": a.get("role", "unknown"),
         }
         nodes.append(n)

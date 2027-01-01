@@ -12,6 +12,14 @@ from .util import KGECError, atomic_write, compact, digest
 
 def text_output(source, output, spans, patches):
     from .ingestion import inventory
+    from .ingestion.locks import flat, literals
+
+    def inline(row):
+        """Inline syntax without offsets, which move when the prose changes."""
+        return literals(row), [
+            (m["kind"], m.get("keys"), flat(row["text"][m["start"] : m["end"]]))
+            for m in row.get("marks", [])
+        ]
 
     fmt = spans[0]["format"]
     if fmt == "docx":
@@ -34,9 +42,14 @@ def text_output(source, output, spans, patches):
         raise KGECError("Document structure changed")
     for before, after in zip(spans, actual, strict=True):
         expected = patches.get(before["id"], before)["text"]
-        if expected != after["text"] or any(
-            before.get(k) != after.get(k)
-            for k in ("id", "kind", "native", "marks", "keys", "level")
+        edited = before["id"] in patches
+        fields = ["id", "kind", "native", "keys", "level"]
+        if not edited:
+            fields += ["marks", "locked"]
+        if (
+            expected != after["text"]
+            or any(before.get(k) != after.get(k) for k in fields)
+            or (edited and inline(before) != inline(after))
         ):
             raise KGECError("Document round-trip mismatch at " + before["id"])
     atomic_write(output, data)
