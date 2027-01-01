@@ -316,6 +316,7 @@ def compile_document(
     result.update(
         {
             "status": "UNAPPROVED_PREVIEW" if preview else "REVIEW_APPROVED",
+            "review_identity": "self_attested",
             "source_sha256": g.raw["source_sha256"],
             "graph_sha256": g.hash,
             "patches": len(patches),

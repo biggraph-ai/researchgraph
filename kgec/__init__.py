@@ -1,3 +1,3 @@
-"""KGEC 3.10: source-bound editorial compilation."""
+"""KGEC 3.11: source-bound editorial compilation."""
 
-__version__ = "3.10.0"
+__version__ = "3.11.0"

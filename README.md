@@ -1,4 +1,4 @@
-# KGEC Agent 3.10
+# KGEC Agent 3.11
 **Knowledge-Graph-Grounded Editing Compiler** | Python 3.11+ | runnable reference implementation
 
 KGEC treats academic editing as source-bound patch compilation. It keeps domain concepts, claim obligations, evidence/qualification relationships and author-voice preferences separate. No detector score is used to select or generate a rewrite. The result is review-gated, not a formal guarantee of semantic equivalence.
@@ -18,9 +18,42 @@ python -m kgec --help
 
 PDF compilation uses PyMuPDF, NumPy and Nimbus Roman fonts. On Debian/Ubuntu install `fonts-urw-base35`; elsewhere set `KGEC_FONT_DIR` to a folder containing the NimbusRoman Regular, Bold and Italic OTFs. Review PDF layout and fonts before approval. Reserve a new output filename for each compilation.
 
+## Authenticated local review in 3.11
+
+Use a trusted local workstation and a fresh project for real reviews. Create two accounts once. Each person should enter their own distinct passphrase of at least 15 characters at the hidden terminal prompts. Keep the account file outside the project, out of Git and inaccessible to the browser users. It contains salted scrypt verifiers and the secret that authenticates checkpoints and release receipts. Back it up securely.
+
+```sh
+python -m kgec accounts-init runs/accounts.json --author Ada --specialist Rae
+bash examples/workspace.sh --accounts runs/accounts.json
+```
+
+The example prepares a synthetic graph for Ada. For a real manuscript, prepare a reviewed graph and use the project command below. Open the private link on the same machine. Sign in as the author, write, submit, assemble and approve each submitted paragraph. Sign out, then have the specialist sign in to review the claims. Return to the author account to compile. Only the author can draft, measure, compile or download. The specialist sees the source, research context, assembled candidates and decision history. Earlier drafts and voice feedback stay private.
+
+A session ends after 30 minutes, on sign-out, server restart or another login to the same account. Save often. Five failed attempts in a rolling minute temporarily block logins for this server. Browser reload requires a fresh login. Allow about 128 MiB of working memory for each password check.
+
+### Verify a release
+
+Keep the complete output directory together. Substitute the actual directory printed in the Assembly tab.
+
+```sh
+python -m kgec verify-release runs/accounts.json runs/my-project/manuscript-REPLACE_ME
+```
+
+Verification checks the HMAC-SHA256 receipt and the exact bytes of the manuscript, plan, reviews and report. Check for successful verification before accepting a release. A preview, a demo and standalone CLI reviews cannot provide this receipt. CLI compilation retains its existing self-attested review workflow. Reviewers must repeat decisions in a new authenticated project to obtain an authenticated release.
+
+The service trusts the operator and host. Anyone with the account file can generate receipts. These records use a shared local key. Verification requires the same trusted account file. File authentication cannot detect restoration of a complete older project. Keep protected backups, use disk encryption and restrict filesystem access. Use the original project path on restart. Existing 3.10 projects can reopen with `--demo-only` for self-attested work.
+
+### Run a read-only manuscript pilot
+
+```sh
+python -m kgec pilot source.md runs/pilot.json
+```
+
+The pilot verifies source binding, inventories blocks, counts unreviewed extraction proposals and runs a temporary unchanged preview. The report contains hashes, counts and paragraph IDs without manuscript prose. Review every proposed claim and inspect uncovered prose manually. Zero suggestions means manual annotation is needed. A successful round trip says nothing about scientific validity. The pilot records no review decisions and makes no network requests.
+
 ## Integrated author workspace in 3.10
 
-Start a fresh offline example from the repository root after the quick start.
+Start a fresh self-attested demo from the repository root after the quick start.
 
 ```sh
 bash examples/workspace.sh
@@ -32,7 +65,7 @@ Open the private URL printed by KGEC on the same machine. The synthetic project 
 
 1. **Write** a single paragraph. Check the source, claim and evidence in the research panel. Choose **Save revision** to retain the text and see feedback. The browser warns about unsaved changes. Choose **Submit** when ready for review. **Keep original** sets aside an existing manuscript draft without deleting its revisions.
 2. **Assembly** builds the plan from submitted revisions. Untouched source passages remain in place. Every outline paragraph needs a submission. Choose **Create preview** to inspect the result before approval.
-3. **Review** each submitted paragraph. The author checks the candidate and enters their own ID. A different specialist checks each claim, verifies evidence and findings, supplies a unique exact quote for approval and records a reason. The specialist can also mark a claim uncertain or reject the patch. Rejection requires a new revision.
+3. **Review** each submitted paragraph. The author checks the candidate and approves under their account. Demo mode prompts for reviewer IDs. A different specialist checks each claim, verifies evidence and findings, supplies a unique exact quote for approval and records a reason. The specialist can also mark a claim uncertain or reject the patch. Rejection requires a new revision.
 4. Return to **Assembly** to inspect the audit and **Compile final**. Each new output folder contains the document, plan, reviews and report. Downloads verify the document hash. Revising a paragraph clears the active assembly. Submit and rebuild to see which approvals still apply.
 5. **Pangram** is optional. Locking a saved revision runs local preflight. For an authorized live evaluation, configure `PANGRAM_API_KEY` in the server environment, start with `--allow-pangram`, inspect the text and paste the displayed lock hash before sending. The default model may incur charges. Resume a saved task with its original lock. Results stay separate from approval and assembly. The CLI and MCP workflows below remain available.
 
@@ -41,12 +74,12 @@ Open the private URL printed by KGEC on the same machine. The synthetic project 
 Prepare the source and reviewed graph using the ingestion and research steps below. Point the command at a new directory for the first launch. Repeat the same command to reopen the latest checkpoint.
 
 ```sh
-python -m kgec workspace source.md runs/graph.json runs/my-project --author Ada
+python -m kgec workspace source.md runs/graph.json runs/my-project --author Ada --accounts runs/accounts.json
 ```
 
 Add `--profile runs/profile.json` for an authorized author profile or `--outline runs/outline.json --format tex` for a new document. Changing author, graph, outline, format or profile requires a separate project. Use one server per project. If another tab saves first, copy your unsaved text before reloading. Stop with Ctrl+C.
 
-The server accepts connections on IPv4 loopback only. Keep the full URL private. The session token controls project access and reviewer names are self-attested. Use a trusted workstation. Saved checkpoints include earlier prose and are unencrypted. Protect the whole project directory and exclude it from version control. Graph annotation, profile creation and external TeX typesetting remain separate steps.
+The server accepts connections on IPv4 loopback only. Keep the full URL private. The URL token controls access to the service. Authenticated mode also requires an account. Use a trusted workstation. Saved checkpoints include earlier prose and are unencrypted. Protect the whole project directory and exclude it from version control. Graph annotation, profile creation and external TeX typesetting remain separate steps.
 
 ### Browser smoke test
 
@@ -119,7 +152,7 @@ python -m kgec technical decide source.pdf runs/graph.json runs/plan.json runs/r
 - Repeat `--evidence` for every linked evidence ID and `--acknowledge` for each finding code. Explain why each issue is resolved. For a claim without direct evidence, `--acknowledge source_only` explicitly limits review to fidelity to the source. Use uncertainty if supporting evidence is required. This option cannot override missing evidence in a ParaSubgraph.
 - A reviewer may approve directly after inspection or reopen a decision with `uncertain`. Only the latest decision for each claim counts. A rejection is terminal for that patch. Correct the inputs or wording and obtain fresh review for a changed patch.
 - Supply the latest review list to `technical brief` to inspect the updated status. Technical approval and author approval are separate. Compilation rechecks the source and dependencies, rebuilds the findings and verifies the history before rendering. A preview remains unapproved.
-- The review list holds private quotes and notes. Reviewer IDs are self-attested. Hashes detect inconsistent records but cannot authenticate people, prevent deliberate history omission or identify the latest file across forks.
+- The review list holds private quotes and notes. Standalone CLI reviewer IDs are self-attested. Hashes detect inconsistent records but cannot authenticate people, prevent deliberate history omission or identify the latest file across forks.
 
 ## Author-led writing in 3.6
 

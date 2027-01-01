@@ -328,3 +328,16 @@ pre {
     font-size: 28px;
   }
 }
+
+#login {
+  width: min(92vw, 425px);
+  margin: 9vh auto;
+  padding: 32px;
+}
+#logout {
+  color: var(--ink);
+  padding: 6px 10px;
+}
+[hidden] {
+  display: none !important;
+}

@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
 
+from .access import Access, verify_release
 from .graph import Graph
 from .studio import Studio
 from .util import KGECError, digest, load
@@ -22,6 +23,11 @@ def register(sub):
     for a in ("source", "graph", "directory"):
         p.add_argument(a)
     p.add_argument("--author", required=True)
+    group = p.add_mutually_exclusive_group(required=True)
+    group.add_argument("--accounts")
+    group.add_argument(
+        "--demo-only", action="store_true", help="Explicit self-attested test mode"
+    )
     p.add_argument("--profile")
     p.add_argument("--outline")
     p.add_argument("--format", choices=["md", "tex", "docx", "txt"])
@@ -47,6 +53,7 @@ def execute(args, settings):
         fmt=args.format,
         profile=load(args.profile) if args.profile else None,
         settings=settings,
+        access=Access(args.accounts) if args.accounts else None,
         allow_pangram=args.allow_pangram,
     )
     with server(app, args.port) as http:
@@ -113,6 +120,21 @@ class Handler(BaseHTTPRequestHandler):
             q = json.loads(self.rfile.read(n))
             app = h.app
             with h.guard:
+                session = self.headers.get("X-KGEC-Session")
+                if app.access:
+                    if q["action"] == "login":
+                        token = app.access.login(q["name"], q["password"])
+                        return self.send(json.dumps({"session": token}).encode())
+                    if q["action"] == "open" and not session:
+                        return self.send(b'{"login":true}')
+                    if q["action"] == "logout":
+                        app.access.logout(session)
+                        return self.send(b"{}")
+                    if (
+                        q["action"] == "download"
+                        and app.access.role(session) != "author"
+                    ):
+                        raise KGECError("Only the author can download documents")
                 if q["action"] == "download":
                     record = next(
                         (x for x in app.data["outputs"] if x["folder"] == q["folder"]),
@@ -120,13 +142,21 @@ class Handler(BaseHTTPRequestHandler):
                     )
                     if not record:
                         raise KGECError("Unknown output")
-                    body = (app.root / record["folder"] / record["file"]).read_bytes()
+                    folder = app.root / record["folder"]
+                    if app.access and record["folder"].startswith("manuscript-"):
+                        verify_release(folder, app.access)
+                        if (
+                            digest((folder / "release.json").read_bytes())
+                            != record["receipt"]
+                        ):
+                            raise KGECError("Wrong release receipt")
+                    body = (folder / record["file"]).read_bytes()
                     if digest(body) != record["sha256"]:
                         raise KGECError("Document changed")
                     return self.send(body, "application/octet-stream")
                 if q["action"] == "open":
                     q = {"action": "view", "version": app.version, "key": app.keys[0]}
-                result = app.run(q)
+                result = app.run(q, session=session)
             self.send(json.dumps(result).encode())
         except KGECError as e:
             self.send(json.dumps({"error": str(e)}).encode(), code=400)

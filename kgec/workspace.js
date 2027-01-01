@@ -1,6 +1,36 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const token = location.hash.slice(1);
+let session = "",
+  expiry;
+function signOut() {
+  session = "";
+  state = undefined;
+  dirty = false;
+  clearTimeout(expiry);
+  for (const id of [
+    "filename",
+    "identity",
+    "section",
+    "progress",
+    "list",
+    "mode",
+    "page",
+    "context",
+  ])
+    $(id).replaceChildren();
+  document.querySelector("main").hidden = true;
+  $("logout").hidden = true;
+  $("login").hidden = false;
+  $("login").reset();
+  $("account").focus();
+}
+$("login").onsubmit = (e) => {
+  e.preventDefault();
+  act("login", { name: $("account").value, password: $("password").value });
+  $("password").value = "";
+};
+$("logout").onclick = () => act("logout");
 let state,
   page = "write",
   busy = false,
@@ -62,6 +92,7 @@ async function act(action, params = {}, next = page) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        "X-KGEC-Session": session,
         Authorization: "Bearer " + token,
       },
       body: JSON.stringify({
@@ -85,7 +116,26 @@ async function act(action, params = {}, next = page) {
       notice("Download started.");
       return;
     }
-    state = await response.json();
+    const data = await response.json();
+    if (data.login || action === "logout") {
+      signOut();
+      notice("");
+      return;
+    }
+    if (action === "login") {
+      session = data.session;
+      expiry = setTimeout(() => {
+        signOut();
+        notice("Session expired. Sign in again.");
+      }, 1800000);
+      busy = false;
+      return await act("open");
+    }
+    state = data;
+    $("login").hidden = true;
+    $("logout").hidden = !state.role;
+    if (action === "open")
+      next = state.role === "technical" ? "review" : "write";
     dirty = false;
     page = next;
     render();
@@ -103,6 +153,7 @@ async function act(action, params = {}, next = page) {
       }[action] || "",
     );
   } catch (e) {
+    if (e.message.includes("Session expired")) signOut();
     notice(e.message, true);
   } finally {
     busy = false;
@@ -127,7 +178,9 @@ function render() {
   const submitted = nav.filter((x) => x.status === "Submitted").length;
   document.querySelector("main").hidden = false;
   $("filename").textContent = state.name;
-  $("identity").textContent = author + "  ·  Local workspace";
+  $("identity").textContent = state.role
+    ? state.account + " · " + state.role
+    : author + " · Demo";
   $("section").textContent = p.section.replace(/^#+ */, "") || "Paragraphs";
   $("progress").textContent = submitted + " of " + nav.length + " submitted";
   $("bar").max = nav.length;
@@ -140,7 +193,15 @@ function render() {
   $("list").replaceChildren(
     ...nav.map((item, i) => {
       const b = button("", () =>
-        act("view", { key: item.key }, page === "release" ? "write" : page),
+        act(
+          "view",
+          { key: item.key },
+          page === "release"
+            ? state.role === "technical"
+              ? "review"
+              : "write"
+            : page,
+        ),
       );
       b.append(
         el("small", String(i + 1).padStart(2, "0") + "   ·   " + item.status),
@@ -151,6 +212,9 @@ function render() {
     }),
   );
   document.querySelectorAll("nav button").forEach((b) => {
+    b.hidden =
+      state.role === "technical" &&
+      ["write", "external"].includes(b.dataset.page);
     b.className = b.dataset.page === page ? "active" : "";
     b.onclick = () => navigate(b.dataset.page);
   });
@@ -277,21 +341,41 @@ function review(a) {
     details("Decision history", c.history),
     el(
       "p",
-      "Reviewer names are self-attested. Author and specialist must be different people.",
+      state.role
+        ? "Your signed-in account will be recorded with each decision."
+        : "Demo only. Reviewer names are self-attested.",
     ),
   );
-  if (!item.author_approved) {
-    const id = field(a, "Author ID");
+  if (!item.author_approved && state.role !== "technical") {
+    const id = state.role ? null : field(a, "Author ID");
     a.append(
-      button("Approve as author", () => act("author", { reviewer: id.value })),
+      button("Approve as author", () =>
+        act("author", id ? { reviewer: id.value } : {}),
+      ),
     );
-  } else a.append(card("Author approved", state.author));
+  } else
+    a.append(
+      card(
+        item.author_approved ? "Author approved" : "Author pending",
+        state.author,
+      ),
+    );
   a.append(el("h2", "Technical review"));
   for (const claim of c.claims) {
     const box = card("Claim · " + claim.status, claim.obligation.assertion);
     box.append(
       details("Claim and citations", [claim.obligation, ...claim.citations]),
     );
+    if (state.role === "author") {
+      box.append(
+        details("Evidence and findings", {
+          evidence: claim.evidence,
+          findings: claim.findings,
+        }),
+      );
+      a.append(box);
+      continue;
+    }
     const checks = (items, show) =>
       items.map((item) => {
         const label = el("label"),
@@ -306,12 +390,12 @@ function review(a) {
       (v) => "Verified evidence · " + v.text,
     );
     const flags = checks(claim.findings, (v) => "Checked · " + v.question);
-    const reviewer = field(box, "Specialist ID"),
+    const reviewer = state.role ? null : field(box, "Specialist ID"),
       quote = field(box, "Exact quote from submitted revision"),
       reason = field(box, "Reason for decision");
     const decide = (decision) =>
       act("technical", {
-        reviewer: reviewer.value,
+        ...(reviewer ? { reviewer: reviewer.value } : {}),
         claim: claim.obligation.id,
         reason: reason.value,
         decision,
@@ -350,7 +434,9 @@ function release(a) {
         ? "Submit every paragraph in the outline."
         : "Untouched passages remain as supplied. Submit started drafts or choose Keep original.",
     ),
-    button("Build assembly", () => act("assemble"), true),
+    state.role === "technical"
+      ? ""
+      : button("Build assembly", () => act("assemble"), true),
   );
   if (audit) {
     a.append(
@@ -384,15 +470,17 @@ function release(a) {
     });
     a.append(
       details("Assembly audit", audit),
-      row(
-        button("Create preview", () => act("preview")),
-        button(
-          "Compile final",
-          () => act("release"),
-          true,
-          audit.status !== "READY_TO_COMPILE",
-        ),
-      ),
+      state.role === "technical"
+        ? ""
+        : row(
+            button("Create preview", () => act("preview")),
+            button(
+              "Compile final",
+              () => act("release"),
+              true,
+              audit.status !== "READY_TO_COMPILE",
+            ),
+          ),
     );
   }
   if (state.outputs.length) a.append(el("h2", "Saved documents"));

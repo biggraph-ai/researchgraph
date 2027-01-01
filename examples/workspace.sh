@@ -2,7 +2,7 @@
 # Synthetic evidence fixture only. Start without drafts or approval records.
 set -euo pipefail
 mkdir -p runs
-run=$(mktemp -d runs/workspace-3.10.XXXXXXXX)
+run=$(mktemp -d runs/workspace-3.11.XXXXXXXX)
 python - "$run/graph.json" <<'PY'
 import sys
 from kgec.graph import ingest,review_annotations
@@ -17,4 +17,5 @@ for sid,table,quote in [
 save(sys.argv[1],ingest(src,review_annotations(src,notes,"synthetic-fixture")).raw)
 PY
 echo "Project in $run"
+if [[ " $* " != *" --accounts "* ]]; then set -- --demo-only "$@"; fi
 exec python -m kgec workspace examples/paragraphs.md "$run/graph.json" "$run/project" --author Ada "$@"

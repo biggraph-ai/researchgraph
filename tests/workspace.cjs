@@ -1,5 +1,5 @@
 // Optional local smoke test using a disposable synthetic project.
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
 const { createInterface } = require("node:readline");
 const { chromium } = require("playwright-core"),
   fs = require("fs"),
@@ -11,7 +11,26 @@ const { chromium } = require("playwright-core"),
   const p = await browser.newPage({ viewport: { width: 1340, height: 865 } });
   p.setDefaultTimeout(4000);
   p.on("pageerror", (e) => console.error(e.message));
-  const child = spawn("bash", ["examples/workspace.sh"], {
+  const secure = !process.argv.includes("--demo-only");
+  const args = ["examples/workspace.sh"];
+  const secret = () => require("node:crypto").randomBytes(24).toString("hex");
+  const passwords = { Ada: secret(), Rae: secret() };
+  if (secure) {
+    fs.mkdirSync("runs", { recursive: true });
+    const folder = fs.mkdtempSync("runs/auth-browser-");
+    const vault = folder + "/accounts.json";
+    execFileSync(
+      "python",
+      [
+        "-c",
+        "import sys,json;from kgec.access import create; d=json.load(sys.stdin);create(sys.argv[1],'Ada',d['Ada'],'Rae',d['Rae'])",
+        vault,
+      ],
+      { input: JSON.stringify(passwords) },
+    );
+    args.push("--accounts", vault);
+  }
+  const child = spawn("bash", args, {
     stdio: ["ignore", "pipe", "inherit"],
   });
   const lines = createInterface({ input: child.stdout });
@@ -30,6 +49,12 @@ const { chromium } = require("playwright-core"),
         await b(name).click();
         await p.waitForFunction(() => !document.querySelector("main").inert);
       };
+    const login = async (name) => {
+      await p.getByLabel("Account ID").fill(name);
+      await p.getByLabel("Password").fill(passwords[name]);
+      await click("Sign in");
+    };
+    if (secure) await login("Ada");
     await p.locator("textarea").waitFor();
 
     await p.setViewportSize({ width: 375, height: 812 });
@@ -53,21 +78,31 @@ const { chromium } = require("playwright-core"),
     assert(await b("Compile final").isDisabled());
     await click("Create preview");
     await click("Review paragraph");
-    await p.getByLabel("Author ID").fill("Ada");
+    if (!secure) await p.getByLabel("Author ID").fill("Ada");
     await click("Approve as author");
-    await p.getByLabel("Specialist ID").fill("Rae");
+    if (secure) {
+      await click("Sign out");
+      await login("Rae");
+      assert((await b("Write").count()) === 0);
+      assert((await b("Approve as author").count()) === 0);
+    } else await p.getByLabel("Specialist ID").fill("Rae");
     await p.getByLabel("Exact quote").fill(text);
     await p
       .getByLabel("Reason for decision")
       .fill("Compared against the dry run table.");
     await p.getByRole("checkbox").check();
     await click("Approve");
+    if (secure) {
+      await click("Sign out");
+      await login("Ada");
+    }
     await click("Assembly");
     await click("Compile final");
     const file = p.waitForEvent("download");
     await click("Download manuscript.md");
     assert(fs.readFileSync(await (await file).path(), "utf8").includes(text));
     await p.reload();
+    if (secure) await login("Ada");
     await p.locator("textarea").waitFor();
     assert.equal(await p.locator("textarea").inputValue(), text);
     console.log("E2E passed");

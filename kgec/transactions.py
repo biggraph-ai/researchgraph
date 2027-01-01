@@ -9,6 +9,9 @@ from .util import KGECError
 
 # Ordered by publication. The document is the commit point for compilation.
 OUTPUTS = {
+    "accounts-init": ("accounts",),
+    "verify-release": (),
+    "pilot": ("report",),
     "assembly build": ("plan",),
     "assembly inspect": ("report",),
     "technical brief": ("output",),

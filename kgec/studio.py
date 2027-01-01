@@ -9,7 +9,7 @@ from . import assembly, compiler, external, subgraphs, technical
 from .config import Settings
 from .graph import verify_source
 from .schemas import Outline, check
-from .util import KGECError, fingerprint, load, save
+from .util import KGECError, digest, fingerprint, load, save
 from .writing import Workspace
 
 
@@ -26,8 +26,20 @@ class Studio:
         profile=None,
         settings=None,
         allow_pangram=False,
+        access=None,
     ):
         self.src, self.g, self.root, self.author = Path(source), g, Path(root), author
+        self.access = access
+        if access:
+            if (
+                access.names["author"] != author
+                or self.root.resolve() in access.path.parents
+            ):
+                raise KGECError(
+                    "Match the account author and keep credentials outside the project"
+                )
+            if self.root.exists() and self.root.stat().st_mode & 0o077:
+                raise KGECError("Require a private project directory (mode 700)")
         self.settings = settings or Settings()
         self.limit = self.settings.max_chars
         self.outline, self.profile, self.allow = outline, profile, allow_pangram
@@ -48,6 +60,10 @@ class Studio:
         binding = fingerprint(
             ["KGEC-studio-3.10", g.hash, author, outline, self.fmt, profile]
         )
+        if access:
+            binding = access.tag(
+                "project", [binding, access.names, str(self.root.resolve())]
+            )
         self.version = max(
             (int(p.stem) for p in self.root.glob("[0-9]*.json") if p.stem.isdigit()),
             default=0,
@@ -69,6 +85,10 @@ class Studio:
             )
         record = load(self.path(self.version))
         self.data = record["state"]
+        if access and record.get("mac") != access.tag(
+            "checkpoint", [self.version, self.data]
+        ):
+            raise KGECError("Invalid authenticated checkpoint")
         if record["hash"] != fingerprint(self.data) or self.data["binding"] != binding:
             raise KGECError("Changed checkpoint or different project inputs")
         for key, s in self.data["sessions"].items():
@@ -78,14 +98,17 @@ class Studio:
             self.assemble(rebuilt)
             if rebuilt != self.data:
                 raise KGECError("Assembly no longer matches saved revisions")
-        self.run({"action": "view", "key": self.keys[0], "version": self.version})
+        self.view(self.data, self.keys[0], self.writer(self.keys[0]))
 
     def path(self, n):
         return self.root / f"{n:08d}.json"
 
     def store(self, n, data):
         try:
-            save(self.path(n), {"state": data, "hash": fingerprint(data)})
+            record = {"state": data, "hash": fingerprint(data)}
+            if self.access:
+                record["mac"] = self.access.tag("checkpoint", [n, data])
+            save(self.path(n), record)
         except FileExistsError:
             raise KGECError("Another workspace saved changes. Restart to reload.")
 
@@ -141,12 +164,16 @@ class Studio:
                 font_dir=self.settings.font_dir,
                 max_chars=self.limit,
             )
+            if self.access:
+                report["review_identity"] = "authenticated_local"
             for name, value in [
                 ("report", report),
                 ("plan", d["plan"]),
                 ("reviews", d["rows"]),
             ]:
                 save(Path(tmp) / (name + ".json"), value)
+            if self.access and not preview:
+                self.access.seal(Path(tmp), output.name, d["rows"])
             Path(tmp).rename(self.root / folder)
         d["outputs"].append(
             {
@@ -156,6 +183,10 @@ class Studio:
                 "assembly": d["plan"]["assembly_hash"],
             }
         )
+        if self.access and not preview:
+            d["outputs"][-1]["receipt"] = digest(
+                (self.root / folder / "release.json").read_bytes()
+            )
         return folder
 
     def evaluate(self, w, s, action, q):
@@ -189,7 +220,18 @@ class Studio:
             "evaluation": external.brief(m, load(report)) if report.exists() else None,
         }
 
-    def run(self, q):
+    def run(self, q, *, session=None):
+        role = None
+        if self.access:
+            role = self.access.role(session)
+            if (role == "technical" and q["action"] not in ("view", "technical")) or (
+                role == "author" and q["action"] == "technical"
+            ):
+                raise KGECError("Action unavailable for this role")
+            if q["action"] in ("author", "technical"):
+                if "reviewer" in q:
+                    raise KGECError("Reviewer is determined by login")
+                q = {**q, "reviewer": self.access.names[role]}
         if q["version"] != self.version or self.path(self.version + 1).exists():
             raise KGECError("Workspace changed. Reload before continuing.")
         key = q["key"]
@@ -250,6 +292,12 @@ class Studio:
         elif action != "view":
             raise KGECError("Save, submit and assemble the paragraphs first")
         result = self.view(d, key, w)
+        if role:
+            result.update(role=role, account=self.access.names[role])
+            if role == "technical":
+                result.update(
+                    revisions=[], feedback="", outputs=[], allow=False, profile=False
+                )
         if d != self.data:
             self.store(self.version + 1, d)
             self.data = d

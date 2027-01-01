@@ -1,6 +1,6 @@
-# KGEC 3.10 handoff
+# KGEC 3.11 handoff
 
-Phase 10 builds on 3.9 commit `323b166`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
+Phase 11 builds on 3.10 commit `e66fed5`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
 
 ## Reproduce offline
 
@@ -12,6 +12,7 @@ uv sync --locked
 python -m unittest discover -s tests -v
 python -m kgec mutations runs/mutations.json
 python -m kgec.schemas runs/schemas
+python -m kgec pilot examples/paragraphs.md runs/pilot.json
 bash examples/replay.sh
 bash examples/research.sh
 bash examples/paragraphs.sh
@@ -30,7 +31,7 @@ Use new filenames for subsequent runs. The replay creates its own fresh director
 - `schemas.py` defines strict Pydantic contracts and exports JSON Schema. `config.py` validates local limits. The CLI uses `transactions.py` for exclusive publication. Register any new command's outputs there.
 - `review-annotations` records explicit source-bound approval of a checked mapping or corrected suggestion envelope. Rebuild pre-3.4 artifacts after checking all source anchors. Graph construction checks reviewed claims, policies, relationships and structural metadata. Source verification re-extracts the manuscript before planning and compilation.
 - Context includes the full connected dependency set, excluding document membership and reading order from traversal. A patch depends on this context. Disconnected graph changes can preserve approvals.
-- Review and feedback history use new files with `--previous`. Preserve all past rejections. Reviewer labels remain self-attested. Local file hashes cannot authenticate a reviewer or prevent omission of history.
+- Review and feedback history use new files with `--previous`. Preserve all past rejections. Standalone CLI reviewer labels remain self-attested. Local file hashes cannot authenticate a reviewer or prevent omission of history.
 - The compiler renders verified bytes. CLI publication links the report before the document, with rollback on handled errors. Hard links are required. Crash recovery and durable multi-file transactions remain open.
 
 ## Typed graph
@@ -93,8 +94,16 @@ Start `bash examples/workspace.sh` for an interactive synthetic run. See README.
 - `studio.py` binds checkpoints to graph, author, profile, outline and format. Reopening validates sessions and rebuilds the active assembly. Writes use numbered exclusive files. A stale tab must reload. Use one process per project.
 - `workspace.py` serves three packaged assets and serializes requests. The browser supplies actions and user input. The server derives review targets from the active assembly. Only previously registered, hash-checked documents can be downloaded.
 - `workspace.js` renders untrusted prose as text. Drafting, review, assembly and optional evaluation use the existing Python engines. Keep external results out of the plan and release logic. Offline preflight and online consent are separate.
-- Save and review on a trusted workstation. Session access does not authenticate individual reviewers. Checkpoints contain private history. The prototype retains complete snapshots and can consume substantial disk space on large projects.
+- Save and review on a trusted workstation. The URL token alone grants no project access in authenticated mode. Checkpoints contain private history. The prototype retains complete snapshots and can consume substantial disk space on large projects.
+
+## Authenticated review and manuscript pilot
+
+- `accounts-init` provisions one author and one specialist. The account file is the local trust root. Keep it outside the project and give only the trusted operator filesystem access. The browser receives a session token after login. Only a server-derived identity can enter a decision.
+- `studio.py` authenticates checkpoint contents and sequence numbers against the account key and binds projects to their absolute path. Sessions live in memory. The role checks run on the server. The specialist response excludes saved drafts, feedback and output history.
+- `verify-release` checks the protected release receipt and all four artifacts. Keep preview, demo, standalone CLI and authenticated outputs distinct. Regression tests exercise changed reviews after release and a forged checkpoint with a recomputed public hash.
+- `pilot.py` performs a local unchanged preview with unreviewed proposals only. The real-paper result in TEST_RESULTS.md documents limited extraction coverage. Keep real sources and review outputs out of Git.
+- `tests/workspace.cjs` exercises authenticated role switching by default. Pass `--demo-only` to run the earlier workflow. Both use synthetic data.
 
 ## Next phase
 
-Pilot the interface with authorized authors and reviewers. Prioritize authenticated reviewer accounts, compact checkpoint storage, and side-by-side layout inspection for longer manuscripts.
+Test supervised manual annotation of qualitative claims, then run a consented study with independent human participants. Before shared hosting, address external identity management, encrypted storage, rollback protection and credential rotation.

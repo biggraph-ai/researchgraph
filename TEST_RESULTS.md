@@ -1,4 +1,4 @@
-# KGEC 3.10 offline verification
+# KGEC 3.11 verification
 
 A fresh locked CPython 3.12.14 environment with Nimbus Roman fonts ran the following checks.
 
@@ -14,12 +14,31 @@ A fresh locked CPython 3.12.14 environment with Nimbus Roman fonts ran the follo
 | Phase 8 suite | 230 passed, zero failures or skips |
 | Phase 9 suite | 254 passed, zero failures or skips |
 | Phase 10 suite | 271 passed, zero failures or skips |
+| Phase 11 suite | 282 passed, zero failures or skips |
 | Original literal benchmark | 13/13 expected decisions |
 | Scientific benchmark | 20/20 expected decisions, four valid and sixteen corrupted |
 | Existing replay | Preview digest, separate blind key and both measurement locks verified |
 | Typed research example | 34 nodes, 45 edges, one pending patch, one rejected unit change |
 | Synthetic PDF preview | One edited block, zero outside-region pixel differences |
 | Schema export | Three 3.2, one 3.3, three 3.4, four 3.5, two 3.6, two 3.7, two 3.8 and one 3.9 schema |
+
+### Phase 11
+
+Eleven additional tests cover provisioning, role isolation, session invalidation, login throttling, HTTP authentication, checkpoint integrity, authenticated releases, preview exclusion, separation from demo projects and pilot reports. Chromium completed both the authenticated handoff and self-attested demo. The verification CLI accepted the authenticated synthetic release. After the test changed the reviews file, verification and download both failed.
+
+The separate read-only pilot used Wilkinson et al., [The FAIR Guiding Principles for scientific data management and stewardship](https://doi.org/10.1038/sdata.2016.18), Scientific Data 3, 160018 (2016), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The local Markdown projection of [Europe PMC full text](https://www.ebi.ac.uk/europepmc/webservices/rest/PMC4792175/fullTextXML) retained the abstract, body and references. It flattened inline markup, bracketed superscripts and omitted other front and back matter.
+
+| Pilot measure | Observed result |
+| --- | --- |
+| Source and unchanged preview SHA-256 | `7025f7e25c963e30bd7ffef39f96533f8bab0f7dc5619245c834f7fd3a483b9d` |
+| Inventory | 71 blocks including 10 headings, 28 prose and 33 protected |
+| Graph | 534 nodes and 674 edges |
+| Suggested claims | 0. The narrow numeric extractor left all 28 prose blocks for manual review. |
+| Edits and approvals | 0. No human participants or release. |
+
+The byte check applies to the Markdown projection. The original XML layout and publisher PDF were outside this test.
+
+### Prior phases
 
 The 17 new workspace tests cover persistence, stale tabs, altered checkpoints and source files, protected spans, draft checks, retaining originals, review independence, invalidation, outline previews, upload consent, mocked external results, HTTP access restrictions and verified downloads. The 3.10.0 wheel includes the HTML, CSS and JavaScript assets.
 
@@ -51,4 +70,4 @@ The 25 Phase 3 tests cover selection, source and outline dependencies, conflicts
 
 The 26 Phase 2 tests exercise exact anchors, unreviewed proposals, graph round trips, shared concepts, altered relationships, conditions, comparison direction, measurement bindings, conflict gating, evidence, structural protection, graph queries, visualization data and stale sources. Run the commands in CODEX_HANDOFF.md to reproduce.
 
-These tests use synthetic examples. They do not establish semantic equivalence, scientific validity or authorship. Network providers were mocked or offline. No live API calls or real manuscript approvals were performed. The updated GitHub Actions workflow has not run remotely.
+Automated tests use synthetic examples. They do not establish semantic equivalence, scientific validity or authorship. Network providers were mocked or offline. No live API calls or real manuscript approvals were performed. The updated GitHub Actions workflow has not run remotely.

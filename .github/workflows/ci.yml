@@ -34,5 +34,6 @@ jobs:
           bash examples/technical.sh
           bash examples/pangram.sh
           bash examples/assembly.sh
+          python -m kgec pilot examples/paragraphs.md runs/pilot.json
           node --check kgec/workspace.js
           node --check tests/workspace.cjs

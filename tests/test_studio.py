@@ -269,3 +269,189 @@ class StudioTest(unittest.TestCase):
         self.assertIn(TEXT.encode(), send({"action": "download", "folder": folder})[1])
         (self.app.root / folder / "preview.md").write_text("tamper")
         self.assertEqual(send({"action": "download", "folder": folder})[0], 400)
+
+    def secure(self):
+        from kgec.access import Access, create
+
+        self.vault = self.root / "private.json"
+        create(
+            self.vault,
+            "Ada",
+            "first example passphrase",
+            "Rae",
+            "other example passphrase",
+        )
+        self.auth = Access(self.vault)
+        self.app = self.open_secure()
+        self.a = self.auth.login("Ada", "first example passphrase")
+        self.t = self.auth.login("Rae", "other example passphrase")
+
+    def open_secure(self):
+        return Studio(self.src, self.g, self.root / "secure", "Ada", access=self.auth)
+
+    def request(self, session, action, **kw):
+        return self.app.run(
+            {"key": A, "action": action, "version": self.app.version, **kw},
+            session=session,
+        )
+
+    def secure_plan(self):
+        self.secure()
+        self.request(self.a, "draft", text="Earlier private notes")
+        self.request(self.a, "draft", text=TEXT)
+        self.request(self.a, "submit")
+        self.request(self.a, "assemble")
+        return self.request(self.a, "author")["case"]["claims"][0]
+
+    def test_authenticated_release(self):
+        from kgec.access import verify_release
+
+        c = self.secure_plan()
+        with self.assertRaises(KGECError):
+            self.request(self.a, "release")
+        self.request(
+            self.t,
+            "technical",
+            claim=c["obligation"]["id"],
+            decision="approve",
+            quote=TEXT,
+            reason="Compared amounts to the linked table.",
+            evidence=[x["id"] for x in c["evidence"]],
+            acknowledge=[],
+        )
+        self.app = self.open_secure()
+        folder = self.app.root / self.request(self.a, "release")["output"]
+        self.assertTrue(verify_release(folder, self.auth))
+        send = self.http()
+        query = {"action": "download", "folder": folder.name}
+        auth = {"X-KGEC-Session": self.a}
+        self.assertEqual(send(query, **auth)[0], 200)
+        self.assertEqual(send(query, **{"X-KGEC-Session": self.t})[0], 400)
+        (folder / "reviews.json").write_text("[]")
+        self.assertEqual(send(query, **auth)[0], 400)
+        with self.assertRaises(KGECError):
+            verify_release(folder, self.auth)
+
+    def test_roles(self):
+        self.secure_plan()
+        for session, action in [
+            (self.t, "author"),
+            (self.t, "release"),
+            (self.a, "technical"),
+            (self.t, "draft"),
+            (self.t, "lock"),
+            (None, "view"),
+        ]:
+            with self.assertRaises(KGECError):
+                self.request(session, action)
+        with self.assertRaises(KGECError):
+            self.request(self.a, "author", reviewer="Rae")
+        result = self.request(self.t, "view")
+        self.assertNotIn("Earlier private notes", str(result))
+        self.assertEqual(result["case"]["candidate"], TEXT)
+
+    def test_expiry_and_logout(self):
+        self.secure()
+        self.auth.logout(self.a)
+        with self.assertRaises(KGECError):
+            self.request(self.a, "view")
+        with (
+            patch("kgec.access.monotonic", return_value=1e12),
+            self.assertRaises(KGECError),
+        ):
+            self.request(self.t, "view")
+
+    def test_login_limit(self):
+        self.secure()
+        for _ in range(5):
+            with self.assertRaises(KGECError):
+                self.auth.login("Ada", "invalid")
+        with self.assertRaises(KGECError):
+            self.auth.login("Ada", "first example passphrase")
+
+    def test_account_boundaries(self):
+        from kgec.access import create
+
+        for name, password in [
+            (" ada ", "other example passphrase"),
+            ("ADA", "other example passphrase"),
+            ("Rae", "first example passphrase"),
+            ("Rae", "short"),
+        ]:
+            with self.assertRaises(KGECError):
+                create(
+                    self.root / "bad", "Ada", "first example passphrase", name, password
+                )
+
+    def test_checkpoint_rehash(self):
+        import json
+
+        from kgec.util import fingerprint
+
+        self.secure_plan()
+        path = self.app.path(self.app.version)
+        data = load(path)
+        data["state"]["rows"] = []
+        data["hash"] = fingerprint(data["state"])
+        path.write_text(json.dumps(data))
+        with self.assertRaises(KGECError):
+            self.open_secure()
+
+    def test_preview_is_not_release(self):
+        from kgec.access import verify_release
+
+        self.secure_plan()
+        folder = self.app.root / self.request(self.a, "preview")["output"]
+        with self.assertRaises(KGECError):
+            verify_release(folder, self.auth)
+
+    def test_http_session(self):
+        import json
+
+        self.secure()
+        send = self.http()
+        query = {"action": "open"}
+        self.assertEqual(json.loads(send(query)[1]), {"login": True})
+        self.assertEqual(
+            send({"action": "draft", "text": TEXT, "key": A, "version": 0})[0], 400
+        )
+        status, response = send(
+            {"action": "login", "name": "Ada", "password": "first example passphrase"}
+        )
+        self.assertEqual(status, 200)
+        headers = {"X-KGEC-Session": json.loads(response)["session"]}
+        self.assertEqual(json.loads(send(query, **headers)[1])["role"], "author")
+        self.assertEqual(send({"action": "logout"}, **headers)[0], 200)
+        self.assertEqual(send(query, **headers)[0], 400)
+
+    def test_secure_and_demo_are_separate(self):
+        self.secure()
+        with self.assertRaises(KGECError):
+            Studio(self.src, self.g, self.root / "secure", "Ada")
+        with self.assertRaises(KGECError):
+            self.open(access=self.auth)
+
+    def test_cli_provision(self):
+        from kgec.access import Access
+        from kgec.cli import main
+
+        path = self.root / "vault.json"
+        with patch(
+            "kgec.access.getpass",
+            side_effect=["secret phrase one"] * 2 + ["secret phrase two"] * 2,
+        ):
+            self.assertEqual(
+                main(
+                    [
+                        "accounts-init",
+                        str(path),
+                        "--author",
+                        "Ada",
+                        "--specialist",
+                        "Rae",
+                    ]
+                ),
+                0,
+            )
+        self.assertNotIn("secret phrase", path.read_text())
+        self.assertEqual(Access(path).names["technical"], "Rae")

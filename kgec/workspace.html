@@ -23,7 +23,24 @@
         >KGEC
       </div>
       <span id="filename">Author workspace</span><span id="identity"></span>
+      <button id="logout" hidden>Sign out</button>
     </header>
+    <form id="login" class="card" hidden>
+      <small>Private workspace</small>
+      <h1>Sign in to KGEC</h1>
+      <p>Use your author or specialist account. Sessions last 30 minutes.</p>
+      <label
+        >Account ID<input id="account" autocomplete="username" required
+      /></label>
+      <label
+        >Password<input
+          type="password"
+          id="password"
+          autocomplete="current-password"
+          required
+      /></label>
+      <button class="primary" type="submit">Sign in</button>
+    </form>
     <div id="notice" role="status">Opening private workspace…</div>
     <main hidden>
       <aside>

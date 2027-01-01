@@ -6,9 +6,11 @@ import argparse
 import sys
 
 from . import (
+    access,
     assembly_cli,
     external_cli,
     paragraph_cli,
+    pilot,
     technical_cli,
     voice_cli,
     workspace,
@@ -106,6 +108,11 @@ def main(argv=None):
         "candidate_manifest",
         "comparison",
     )
+    init = cmd("accounts-init", "accounts")
+    init.add_argument("--author", required=True)
+    init.add_argument("--specialist", required=True)
+    cmd("verify-release", "accounts", "folder")
+    cmd("pilot", "source", "report")
     args = p.parse_args(argv)
     try:
         settings = Settings.from_env()
@@ -123,6 +130,14 @@ def main(argv=None):
 
 
 def execute(args, settings):
+    if args.cmd == "accounts-init":
+        access.provision(args)
+        return "Created private account file"
+    if args.cmd == "verify-release":
+        access.verify_release(args.folder, access.Access(args.accounts))
+        return "Verified authenticated release and all four artifacts"
+    if args.cmd == "pilot":
+        return pilot.run(args, settings)
     if hasattr(args, "assembly_action"):
         return assembly_cli.execute(args, settings)
     if hasattr(args, "technical_action"):
