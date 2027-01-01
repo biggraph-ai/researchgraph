@@ -10,7 +10,7 @@ from typing import get_args
 from .ingestion import binding, source_spans
 from .research import materialize
 from .schemas import Annotations, Approval, GraphData, Relation, Suggestions, check
-from .util import KGECError, digest, fingerprint, load, now
+from .util import ContextBudget, KGECError, digest, fingerprint, load, now
 
 MANDATORY = set(get_args(Relation))
 EXTENSIONS = {
@@ -148,14 +148,39 @@ class Graph:
         return ctx
 
     def closure(self, roots):
-        """All mandatory incoming and outgoing dependencies, without document order."""
+        """All mandatory incoming and outgoing dependencies, without document order.
+
+        Shared concepts and evidence passages are included but never lead to the
+        other claims that use them. Evidence quoted from a target block still
+        leads to its dependent claims, because editing that block can affect them.
+        """
         selected = set(roots)
         if not selected or not selected.issubset(self.nodes):
             raise KGECError("Unknown or empty dependency roots")
+        targets = selected | {
+            e["to"]
+            for root in selected
+            for e in self.out[root]
+            if e["type"] == "EXTRACTED_FROM"
+        }
+
+        def shared(edge):
+            """Skip the reverse direction of links into commonly reused nodes."""
+            node = self.nodes[edge["to"]]
+            if edge["to"] in targets:
+                return False
+            if node["type"] == "evidence":
+                return (
+                    edge["type"] == "SUPPORTED_BY"
+                    and node["anchor"]["span"] not in targets
+                )
+            return edge["type"] in {"DENOTES", "ANCHORED_IN"}
+
         pending = list(selected)
         while pending:
             current = pending.pop()
-            for e in self.out[current] + self.inc[current]:
+            incoming = [e for e in self.inc[current] if not shared(e)]
+            for e in self.out[current] + incoming:
                 if e["type"] in {"PART_OF", "PRECEDES"}:
                     continue
                 other = e["to"] if e["from"] == current else e["from"]
@@ -182,7 +207,7 @@ class Graph:
             "edges": relations,
         }
         if len(str(ctx)) > max_chars:
-            raise KGECError(
+            raise ContextBudget(
                 "Required graph context exceeds budget; no silent truncation"
             )
         ctx["fingerprint"] = fingerprint(ctx)

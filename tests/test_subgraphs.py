@@ -59,7 +59,12 @@ class Paragraphs(unittest.TestCase):
     def test_required_context(self):
         p = build(self.g, self.src, A)
         ids = {n["id"] for n in p["nodes"]}
-        self.assertTrue({A, B, C, D, CA, CB, CC} <= ids)
+        self.assertTrue({A, D, CA} <= ids)
+        # A shared evidence table does not make the other claims a dependency.
+        self.assertFalse({B, C, CB, CC} & ids)
+        self.assertEqual(
+            [n["text"] for n in p["nodes"] if n["type"] == "evidence"], ["First."]
+        )
         self.assertTrue(all(e["from"] in ids and e["to"] in ids for e in p["edges"]))
         self.assertIn("dry conditions", brief(self.g, self.src, p))
         self.assertIn("First.", brief(self.g, self.src, p))
@@ -235,7 +240,8 @@ class Paragraphs(unittest.TestCase):
         rows = impact(self.graph(), self.src, ps)
         self.assertEqual(
             [r["status"] for r in rows],
-            ["INVALIDATED", "INVALIDATED", "READY_TO_DRAFT"],
+            # B shares Table 1 with A. Its own claim and evidence did not change.
+            ["INVALIDATED", "READY_TO_DRAFT", "READY_TO_DRAFT"],
         )
 
     def test_escape(self):

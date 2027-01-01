@@ -10,7 +10,7 @@ from .config import Settings
 from .evidence import neighborhood
 from .graph import verify_source
 from .schemas import Outline, check
-from .util import KGECError, digest, fingerprint, load, save
+from .util import ContextBudget, KGECError, digest, fingerprint, load, save
 from .writing import Workspace
 
 
@@ -121,11 +121,16 @@ class Studio:
         except FileExistsError:
             raise KGECError("Another workspace saved changes. Restart to reload.")
 
-    def writer(self, key):
+    def writer(self, key, *, inspect=False):
+        """Inspection may show an oversized paragraph. Every edit keeps the limit."""
         if key not in self.keys:
             raise KGECError("Choose an editable paragraph")
         p = subgraphs.build(
-            self.g, self.src, key, outline=self.outline, max_chars=self.limit
+            self.g,
+            self.src,
+            key,
+            outline=self.outline,
+            max_chars=None if inspect else self.limit,
         )
         return Workspace(
             self.g,
@@ -136,6 +141,13 @@ class Studio:
             profile=self.profile,
             max_chars=self.limit,
         )
+
+    def reader(self, key):
+        """A paragraph over its context budget must not close the whole project."""
+        try:
+            return self.writer(key), None
+        except ContextBudget as e:
+            return self.writer(key, inspect=True), str(e)
 
     def assemble(self, d):
         if set(d["sessions"]) - set(d["kept"]) != set(d["submitted"]):
@@ -245,7 +257,10 @@ class Studio:
             raise KGECError("Workspace changed. Reload before continuing.")
         key = q["key"]
         action = q["action"]
-        w = self.writer(key)
+        w, blocked = self.reader(key)
+        # Keeping the original must stay possible when a paragraph cannot be edited.
+        if blocked and action in ("draft", "submit", "lock", "measure", "resume"):
+            raise KGECError(blocked)
         d = deepcopy(self.data)
         s = d["sessions"].get(key)
         plan = d["plan"]
@@ -305,7 +320,7 @@ class Studio:
             extra = self.evaluate(w, s, action, q)
         elif action != "view":
             raise KGECError("Save, submit and assemble the paragraphs first")
-        result = self.view(d, key, w)
+        result = self.view(d, key, w, blocked)
         if role:
             result.update(role=role, account=self.access.names[role])
             if role == "author":
@@ -327,7 +342,7 @@ class Studio:
             else [p["span"] for p in plan["patches"]]
         )
 
-    def view(self, d, key, w):
+    def view(self, d, key, w, blocked=None):
         s = d["sessions"].get(key)
         plan = d["plan"]
         case = audit = None
@@ -364,9 +379,12 @@ class Studio:
             "outline": bool(self.outline),
             "nav": nav,
             "key": key,
-            "snapshot": w.p,
+            "snapshot": {**w.p, "status": "REVIEW_REQUIRED"} if blocked else w.p,
             "neighborhood": neighborhood(self.g, w.p["claims"]),
-            "feedback": (w.feedback(s) if s else w.brief())
+            "feedback": blocked
+            + " Reduce the linked evidence or dependencies, or keep this paragraph as it is."
+            if blocked
+            else (w.feedback(s) if s else w.brief())
             if w.p["status"] == "READY_TO_DRAFT"
             else "Resolve missing evidence or conflicts in the graph before drafting.",
             "revisions": s["revisions"] if s else [],

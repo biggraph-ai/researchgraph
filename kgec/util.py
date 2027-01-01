@@ -14,6 +14,10 @@ class KGECError(RuntimeError):
     """A fail-closed compiler error."""
 
 
+class ContextBudget(KGECError):
+    """One paragraph needs more context than the character limit allows."""
+
+
 def digest(x: str | bytes) -> str:
     return hashlib.sha256(x.encode("utf-8") if isinstance(x, str) else x).hexdigest()
 
