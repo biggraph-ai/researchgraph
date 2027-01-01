@@ -50,14 +50,14 @@ class CompatibleChat:
 
 def suggest_annotations(provider,graph,span_ids,max_spans=20):
     """Model-assisted claim extraction. Suggestions are not trusted until explicitly reviewed."""
-    from .graph import MANDATORY,is_formal
+    from .graph import MANDATORY,formal
     from .schemas import Suggestions,check
     if len(span_ids)>max_spans:raise KGECError("Annotation call budget exceeded")
     all_spans={s["id"]:s for s in graph.spans}
     proposed={}
     for sid in span_ids:
         s=all_spans.get(sid)
-        if not s or s["kind"]!="prose" or is_formal(s["text"]):raise KGECError("Cannot suggest annotations for missing/formal span")
+        if not s or s["kind"]!="prose" or formal(s):raise KGECError("Cannot suggest annotations for missing/formal span")
         # Bounded neighborhood of nearby reading-order spans; only known source IDs may be linked.
         idx=list(all_spans).index(sid)
         neighbor_ids=list(all_spans)[max(0,idx-4):idx+5]

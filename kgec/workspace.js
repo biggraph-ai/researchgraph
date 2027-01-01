@@ -269,6 +269,17 @@ function write(a, item) {
   a.append(el("h1", "Write your paragraph"), el("p", p.objective));
   if (p.span)
     a.append(el("small", "Source passage"), el("div", item.text, "quote"));
+  const passage = p.nodes.find((n) => n.id === p.span);
+  if (passage?.locked?.length) {
+    // Offsets count Unicode characters, not UTF-16 units.
+    const chars = Array.from(passage.text);
+    a.append(
+      el("small", "Keep these exactly as written, in this order"),
+      ...passage.locked.map((x) =>
+        el("div", chars.slice(x.start, x.end).join(""), "quote"),
+      ),
+    );
+  }
   for (const pref of p.preferences) a.append(el("p", pref));
   if (p.status !== "READY_TO_DRAFT")
     return a.append(

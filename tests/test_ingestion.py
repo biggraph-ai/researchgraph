@@ -91,7 +91,7 @@ class Documents(unittest.TestCase):
         g = ingest(self.src)
         self.assertEqual(len(extract(g)["annotations"]), 1)
         for s in g.spans:
-            if s["text"].strip() == "A used 10 kg.":
+            if s["kind"] == "prose":
                 continue
             with self.subTest(text=s["text"]), self.assertRaises(KGECError):
                 review_annotations(self.src, {s["id"]: {"claims": ["x"]}}, "fixture")
@@ -159,14 +159,14 @@ class Documents(unittest.TestCase):
         doc.add_paragraph("A used 10 kg.")
         doc.add_table(rows=1, cols=1).cell(0, 0).text = "Original"
         p = doc.add_paragraph("Several ")
-        p.add_run("styles").bold = True
+        p.add_run("styles").add_break()
         doc.save(self.src)
         g = ingest(self.src)
         self.assertEqual(
             [s["kind"] for s in g.spans], ["section", "prose", "table", "protected"]
         )
         with self.assertRaises(KGECError):
-            self.approved("Several styles")
+            self.approved(g.spans[-1]["text"])
         out = self.preview("A used 10 kg.", "A used 10 kg. Details follow.")
         self.assertEqual(
             Document(out).paragraphs[1].text, "A used 10 kg. Details follow."
@@ -280,8 +280,9 @@ class Documents(unittest.TestCase):
             ["one", "two"],
         )
         self.assertTrue(any(e["type"] == "CAPTION_OF" for e in g.raw["edges"]))
-        with self.assertRaises(KGECError):
-            self.approved("Evidence [@one; @two].")
+        self.approved("Evidence [@one; @two].")
+        block = next(s for s in g.spans if s["kind"] == "prose")
+        self.assertEqual(block["locked"], [{"start": 9, "end": 21}])
 
     def test_subgraph_for_tex(self):
         from kgec.subgraphs import brief, build
