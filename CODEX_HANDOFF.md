@@ -1,6 +1,6 @@
-# KGEC 3.9 handoff
+# KGEC 3.10 handoff
 
-Phase 9 builds on 3.8 commit `2fca98c`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
+Phase 10 builds on 3.9 commit `323b166`. Read AGENTS.md and README.md first. Create a new feature branch for subsequent development. Keep private manuscripts, author corpora, graphs, credentials and run artifacts out of Git.
 
 ## Reproduce offline
 
@@ -86,6 +86,15 @@ Use new filenames for subsequent runs. The replay creates its own fresh director
 - `assembly inspect` replays review histories. Final compilation requires author and independent technical approval for each patch. Existing documents use the source renderers. `reconstruct.py` verifies the structure of newly generated Markdown, TXT, TeX and DOCX. The CLI never runs TeX.
 - `examples/assembly.sh` exercises both paths with synthetic decisions. Reviewer names remain self-attested. Inspect final layout and scientific meaning manually.
 
+## Integrated author workspace
+
+Start `bash examples/workspace.sh` for an interactive synthetic run. See README.md for the optional headless browser replay. The CLI starts a loopback server with a fresh capability URL. Keep the server and project files private.
+
+- `studio.py` binds checkpoints to graph, author, profile, outline and format. Reopening validates sessions and rebuilds the active assembly. Writes use numbered exclusive files. A stale tab must reload. Use one process per project.
+- `workspace.py` serves three packaged assets and serializes requests. The browser supplies actions and user input. The server derives review targets from the active assembly. Only previously registered, hash-checked documents can be downloaded.
+- `workspace.js` renders untrusted prose as text. Drafting, review, assembly and optional evaluation use the existing Python engines. Keep external results out of the plan and release logic. Offline preflight and online consent are separate.
+- Save and review on a trusted workstation. Session access does not authenticate individual reviewers. Checkpoints contain private history. The prototype retains complete snapshots and can consume substantial disk space on large projects.
+
 ## Next phase
 
-Pilot the complete workflow in a local author and reviewer interface. Prioritize authenticated review records, invalidation notices and side-by-side layout inspection. Keep external evaluation optional and separate from release decisions.
+Pilot the interface with authorized authors and reviewers. Prioritize authenticated reviewer accounts, compact checkpoint storage, and side-by-side layout inspection for longer manuscripts.

@@ -1,0 +1,271 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from kgec.graph import ingest, review_annotations
+from kgec.research import extract
+from kgec.studio import Studio
+from kgec.util import KGECError, load
+
+A, B = "b:01:01", "b:01:02"
+TEXT = "Under dry conditions, Method A used 10% fewer tokens than Method B [7]."
+SECOND = "Under dry conditions, Trial A lasted 20 ms [8]."
+
+
+class StudioTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.src = self.root / "pilot.md"
+        self.src.write_bytes(Path("examples/paragraphs.md").read_bytes())
+        notes = extract(ingest(self.src))
+        for sid, target, quote in [
+            (
+                A,
+                "b:01:03",
+                "Dry run token counts were 90 for Method A and 100 for Method B.",
+            ),
+            (B, "b:01:04", "Trial A elapsed time was 20 ms in the dry run."),
+        ]:
+            notes["annotations"][sid]["claims"][0]["evidence"] = [
+                {"span": target, "quote": quote}
+            ]
+        self.g = ingest(self.src, review_annotations(self.src, notes, "fixture"))
+        self.app = self.open()
+
+    def open(self, **kw):
+        return Studio(self.src, self.g, self.root / "project", "Ada", **kw)
+
+    def act(self, action, key=A, **kw):
+        return self.app.run(
+            dict(action=action, key=key, version=self.app.version, **kw)
+        )
+
+    def submit(self, key=A, text=TEXT):
+        self.act("draft", key, text=text)
+        self.act("submit", key)
+
+    def review(self, key=A, name="Rae"):
+        c = self.act("author", key, reviewer="Ada")["case"]["claims"][0]
+        return self.act(
+            "technical",
+            key,
+            reviewer=name,
+            claim=c["obligation"]["id"],
+            decision="approve",
+            quote=TEXT,
+            reason="Compared token counts against the dry run table.",
+            evidence=[x["id"] for x in c["evidence"]],
+            acknowledge=[],
+        )
+
+    def test_release_and_reopen(self):
+        self.submit()
+        self.act("assemble")
+        self.act("preview")
+        with self.assertRaises(KGECError):
+            self.act("release")
+        self.assertEqual(self.review()["audit"]["status"], "READY_TO_COMPILE")
+        self.app = self.open()
+        folder = self.root / "project" / self.act("release")["output"]
+        self.assertIn(TEXT, (folder / "manuscript.md").read_text())
+        self.assertEqual(load(folder / "report.json")["status"], "REVIEW_APPROVED")
+        self.assertNotIn(TEXT, self.src.read_text())
+
+    def test_stale_tab(self):
+        other = self.open()
+        self.submit()
+        with self.assertRaises(KGECError):
+            other.run({"action": "draft", "version": 0, "key": A, "text": "lost"})
+
+    def test_wrong_author(self):
+        self.submit()
+        with self.assertRaises(KGECError):
+            Studio(self.src, self.g, self.root / "project", "Other")
+
+    def test_changed_source(self):
+        self.submit()
+        self.src.write_text("changed")
+        with self.assertRaises(KGECError):
+            self.act("assemble")
+
+    def test_protected(self):
+        with self.assertRaises(KGECError):
+            self.act("draft", "b:01:03", text=TEXT)
+
+    def test_guard(self):
+        self.act("draft", text=TEXT.replace("10%", "99%"))
+        with self.assertRaises(KGECError):
+            self.act("submit")
+
+    def test_no_self_review(self):
+        self.submit()
+        self.act("assemble")
+        with self.assertRaises(KGECError):
+            self.review(name="Ada")
+
+    def test_revision(self):
+        self.submit()
+        self.act("assemble")
+        self.review()
+        self.assertIsNone(self.act("draft", text=TEXT + " Details follow.")["audit"])
+        with self.assertRaises(KGECError):
+            self.act("release")
+        self.act("submit")
+        self.assertFalse(
+            self.act("assemble")["audit"]["paragraphs"][0]["author_approved"]
+        )
+
+    def test_outline(self):
+        self.app = Studio(
+            self.src,
+            self.g,
+            self.root / "outline",
+            "Ada",
+            outline=load("examples/outline.json"),
+            fmt="docx",
+        )
+        self.submit("P1")
+        with self.assertRaises(KGECError):
+            self.act("assemble", "P1")
+        self.submit("P2", SECOND)
+        self.act("assemble", "P1")
+        self.assertEqual(self.act("preview", "P1")["audit"]["format"], "docx")
+
+    @patch("kgec.studio.external.measure")
+    def test_offline(self, measure):
+        self.submit()
+        lock = self.act("lock")["lock"]
+        with self.assertRaises(KGECError):
+            self.act("measure", confirm=lock["lock_hash"])
+        measure.assert_not_called()
+
+    @patch("kgec.studio.external.measure")
+    def test_wrong_consent(self, measure):
+        self.app = self.open(allow_pangram=True)
+        self.submit()
+        self.act("lock")
+        with self.assertRaises(KGECError):
+            self.act("measure", confirm="old")
+        measure.assert_not_called()
+
+    def test_keep_original_after_draft(self):
+        self.submit()
+        self.act("draft", B, text="unfinished")
+        with self.assertRaises(KGECError):
+            self.act("assemble")
+        self.act("keep", B)
+        report = self.act("assemble")["audit"]
+        self.assertIn(B, report["retained"])
+        self.assertEqual(self.act("view", B)["revisions"][0]["text"], "unfinished")
+
+    def test_unrelated_approval_reused(self):
+        self.submit()
+        self.act("assemble")
+        self.review()
+        self.submit(B, SECOND)
+        report = self.act("assemble")["audit"]
+        self.assertTrue(report["paragraphs"][0]["author_approved"])
+        self.assertEqual(report["paragraphs"][0]["technical_status"], "APPROVED")
+        self.assertEqual(report["status"], "REVIEW_REQUIRED")
+
+    def test_altered_checkpoint(self):
+        self.submit()
+        path = self.app.path(self.app.version)
+        path.write_text(path.read_text().replace("Ada", "Eve"))
+        with self.assertRaises(KGECError):
+            self.open()
+
+    @patch("kgec.studio.external.measure")
+    def test_confirmed_evaluation_isolated(self, measure):
+        from kgec.external import import_result
+
+        self.app = self.open(allow_pangram=True)
+        self.submit()
+        before = self.act("assemble")["audit"]
+        lock = self.act("lock")["lock"]
+
+        def result(path, **kw):
+            self.assertTrue(kw["allowed"])
+            self.assertEqual(kw["confirm"], lock["lock_hash"])
+            self.assertEqual(load(path)["text"], TEXT)
+            return import_result(
+                load(path),
+                {
+                    "stage": "STAGE_SUCCESS",
+                    "version": "4.1",
+                    "text": TEXT,
+                    "fraction_ai": 0.3,
+                    "fraction_ai_assisted": 0.1,
+                    "fraction_human": 0.6,
+                    "windows": [],
+                },
+                "fixture",
+                "default",
+            )
+
+        measure.side_effect = result
+        outcome = self.act("measure", confirm=lock["lock_hash"])
+        self.assertTrue(outcome["evaluation"])
+        self.assertEqual(outcome["audit"], before)
+        self.act("measure", confirm=lock["lock_hash"])
+        measure.assert_called_once()
+
+    def http(self):
+        import json
+        from http.client import HTTPConnection
+        from threading import Thread
+
+        from kgec.workspace import server
+
+        h = server(self.app)
+        t = Thread(target=h.serve_forever, args=(0.01,), daemon=True)
+        t.start()
+        self.addCleanup(h.server_close)
+        self.addCleanup(h.shutdown)
+
+        def send(data=None, path="/api", **kwargs):
+            headers = {
+                "Origin": h.origin,
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + h.token,
+            }
+            conn = HTTPConnection(*h.server_address, timeout=3)
+            try:
+                conn.request(
+                    "GET" if data is None else "POST",
+                    path,
+                    json.dumps(data) if data else None,
+                    headers | kwargs,
+                )
+                r = conn.getresponse()
+                return r.status, r.read()
+            finally:
+                conn.close()
+
+        return send
+
+    def test_access_control(self):
+        send = self.http()
+        for path in ["/", "/app.css", "/app.js"]:
+            self.assertEqual(send(path=path)[0], 200)
+        self.assertEqual(send(path="/00000000.json")[0], 404)
+        for kw in [
+            {"Origin": "https://example.org"},
+            {"Authorization": "Bearer wrong"},
+            {"Host": "example.org"},
+        ]:
+            self.assertEqual(send({"action": "open"}, **kw)[0], 403)
+        self.assertEqual(send({"action": "open"})[0], 200)
+
+    def test_download_only_verified_artifact(self):
+        send = self.http()
+        self.submit()
+        self.act("assemble")
+        folder = self.act("preview")["output"]
+        self.assertEqual(send({"action": "download", "folder": "../"})[0], 400)
+        self.assertIn(TEXT.encode(), send({"action": "download", "folder": folder})[1])
+        (self.app.root / folder / "preview.md").write_text("tamper")
+        self.assertEqual(send({"action": "download", "folder": folder})[0], 400)

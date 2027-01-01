@@ -34,3 +34,5 @@ jobs:
           bash examples/technical.sh
           bash examples/pangram.sh
           bash examples/assembly.sh
+          node --check kgec/workspace.js
+          node --check tests/workspace.cjs

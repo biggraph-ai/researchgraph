@@ -11,6 +11,7 @@ from . import (
     paragraph_cli,
     technical_cli,
     voice_cli,
+    workspace,
     writing_cli,
 )
 from .compiler import approvals_for, compile_document, plan, validate_plan
@@ -34,6 +35,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
 
     assembly_cli.register(sub)
+    workspace.register(sub)
     paragraph_cli.register(sub)
     voice_cli.register(sub)
     writing_cli.register(sub)
@@ -107,6 +109,9 @@ def main(argv=None):
     args = p.parse_args(argv)
     try:
         settings = Settings.from_env()
+        if args.cmd == "workspace":
+            workspace.execute(args, settings)
+            return 0
         with transaction(args):
             message = execute(args, settings)
         if message:

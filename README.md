@@ -1,4 +1,4 @@
-# KGEC Agent 3.9
+# KGEC Agent 3.10
 **Knowledge-Graph-Grounded Editing Compiler** | Python 3.11+ | runnable reference implementation
 
 KGEC treats academic editing as source-bound patch compilation. It keeps domain concepts, claim obligations, evidence/qualification relationships and author-voice preferences separate. No detector score is used to select or generate a rewrite. The result is review-gated, not a formal guarantee of semantic equivalence.
@@ -17,6 +17,45 @@ python -m kgec --help
 ```
 
 PDF compilation uses PyMuPDF, NumPy and Nimbus Roman fonts. On Debian/Ubuntu install `fonts-urw-base35`; elsewhere set `KGEC_FONT_DIR` to a folder containing the NimbusRoman Regular, Bold and Italic OTFs. Review PDF layout and fonts before approval. Reserve a new output filename for each compilation.
+
+## Integrated author workspace in 3.10
+
+Start a fresh offline example from the repository root after the quick start.
+
+```sh
+bash examples/workspace.sh
+```
+
+Open the private URL printed by KGEC on the same machine. The synthetic project uses the author ID `Ada` and includes two reviewed source paragraphs with linked table evidence. It starts with no drafts or approvals. The script prints a new run directory each time. To try an outline instead, run `bash examples/workspace.sh --outline examples/outline.json --format docx`.
+
+### Work through a manuscript
+
+1. **Write** a single paragraph. Check the source, claim and evidence in the research panel. Choose **Save revision** to retain the text and see feedback. The browser warns about unsaved changes. Choose **Submit** when ready for review. **Keep original** sets aside an existing manuscript draft without deleting its revisions.
+2. **Assembly** builds the plan from submitted revisions. Untouched source passages remain in place. Every outline paragraph needs a submission. Choose **Create preview** to inspect the result before approval.
+3. **Review** each submitted paragraph. The author checks the candidate and enters their own ID. A different specialist checks each claim, verifies evidence and findings, supplies a unique exact quote for approval and records a reason. The specialist can also mark a claim uncertain or reject the patch. Rejection requires a new revision.
+4. Return to **Assembly** to inspect the audit and **Compile final**. Each new output folder contains the document, plan, reviews and report. Downloads verify the document hash. Revising a paragraph clears the active assembly. Submit and rebuild to see which approvals still apply.
+5. **Pangram** is optional. Locking a saved revision runs local preflight. For an authorized live evaluation, configure `PANGRAM_API_KEY` in the server environment, start with `--allow-pangram`, inspect the text and paste the displayed lock hash before sending. The default model may incur charges. Resume a saved task with its original lock. Results stay separate from approval and assembly. The CLI and MCP workflows below remain available.
+
+### Start or resume a private project
+
+Prepare the source and reviewed graph using the ingestion and research steps below. Point the command at a new directory for the first launch. Repeat the same command to reopen the latest checkpoint.
+
+```sh
+python -m kgec workspace source.md runs/graph.json runs/my-project --author Ada
+```
+
+Add `--profile runs/profile.json` for an authorized author profile or `--outline runs/outline.json --format tex` for a new document. Changing author, graph, outline, format or profile requires a separate project. Use one server per project. If another tab saves first, copy your unsaved text before reloading. Stop with Ctrl+C.
+
+The server accepts connections on IPv4 loopback only. Keep the full URL private. The session token controls project access and reviewer names are self-attested. Use a trusted workstation. Saved checkpoints include earlier prose and are unencrypted. Protect the whole project directory and exclude it from version control. Graph annotation, profile creation and external TeX typesetting remain separate steps.
+
+### Browser smoke test
+
+The Python suite covers the project and HTTP boundary. For the optional browser test, activate the virtual environment and install Chromium and Playwright Core in your test environment. On Linux with Node.js and npm, the following runs the synthetic workflow in a new project.
+
+```sh
+npm install --prefix runs/browser-tools --no-audit --no-fund playwright-core@1.66.1
+NODE_PATH="$PWD/runs/browser-tools/node_modules" CHROMIUM_PATH=/usr/bin/chromium node tests/workspace.cjs
+```
 
 ## Manuscript assembly and reconstruction in 3.9
 

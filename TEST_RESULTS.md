@@ -1,4 +1,4 @@
-# KGEC 3.9 offline verification
+# KGEC 3.10 offline verification
 
 A fresh locked CPython 3.12.14 environment with Nimbus Roman fonts ran the following checks.
 
@@ -13,12 +13,17 @@ A fresh locked CPython 3.12.14 environment with Nimbus Roman fonts ran the follo
 | Phase 7 suite | 198 passed, zero failures or skips |
 | Phase 8 suite | 230 passed, zero failures or skips |
 | Phase 9 suite | 254 passed, zero failures or skips |
+| Phase 10 suite | 271 passed, zero failures or skips |
 | Original literal benchmark | 13/13 expected decisions |
 | Scientific benchmark | 20/20 expected decisions, four valid and sixteen corrupted |
 | Existing replay | Preview digest, separate blind key and both measurement locks verified |
 | Typed research example | 34 nodes, 45 edges, one pending patch, one rejected unit change |
 | Synthetic PDF preview | One edited block, zero outside-region pixel differences |
 | Schema export | Three 3.2, one 3.3, three 3.4, four 3.5, two 3.6, two 3.7, two 3.8 and one 3.9 schema |
+
+The 17 new workspace tests cover persistence, stale tabs, altered checkpoints and source files, protected spans, draft checks, retaining originals, review independence, invalidation, outline previews, upload consent, mocked external results, HTTP access restrictions and verified downloads. The 3.10.0 wheel includes the HTML, CSS and JavaScript assets.
+
+The optional Chromium test launched the synthetic workspace, checked a 375-pixel viewport for horizontal overflow, saved a revision, locked it offline, submitted it and built an assembly. Final compilation remained disabled before review. After simulated author and specialist decisions the downloaded Markdown contained the submitted passage. Reloading restored the revision. The browser test ran locally with Playwright Core 1.66.1. CI checks JavaScript syntax and runs the Python suite.
 
 All nine offline examples passed. The 24 new assembly tests cover ordering, stale submissions, prerequisite changes, exact approvals, audit history, output protection and format checks. Synthetic reconstruction preserved TeX bytes outside the edit including CRLF endings, retained a DOCX table and produced zero PDF pixel differences outside the edit region.
 
