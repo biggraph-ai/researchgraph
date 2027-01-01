@@ -51,6 +51,7 @@ class CompatibleChat:
 def suggest_annotations(provider,graph,span_ids,max_spans=20):
     """Model-assisted claim extraction. Suggestions are not trusted until explicitly reviewed."""
     from .graph import MANDATORY,is_formal
+    from .schemas import Suggestions,check
     if len(span_ids)>max_spans:raise KGECError("Annotation call budget exceeded")
     all_spans={s["id"]:s for s in graph.spans}
     proposed={}
@@ -69,4 +70,4 @@ def suggest_annotations(provider,graph,span_ids,max_spans=20):
         links=r.get("links",[])
         if not isinstance(links,list) or any(x.get("type") not in MANDATORY or x.get("to") not in neighbor_ids or x.get("to")==sid for x in links):raise KGECError("Invalid evidence anchor")
         proposed[sid]={"role":r["role"],"claims":r["claims"],"links":links}
-    return {"status":"UNREVIEWED_ANNOTATION_SUGGESTIONS","source_sha256":graph.raw["source_sha256"],"annotations":proposed,"instructions":"Author/technical reviewer must correct and explicitly export annotations object before ingest. No automatic claim approval."}
+    return check(Suggestions,{"status":"UNREVIEWED_ANNOTATION_SUGGESTIONS","source_sha256":graph.raw["source_sha256"],"annotations":proposed,"instructions":"Check all suggestions and run review-annotations on the corrected envelope before ingest. No automatic claim approval."})

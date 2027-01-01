@@ -38,13 +38,13 @@ def measure(before,after,role,profile):
     a,b=features(before),features(after)
     return {"role":role,"source_features":a,"candidate_features":b,"reference_status":p["status"] if p else "unavailable","source_distance":allfinite(distance(a,p["centroid"])) if p else None,"candidate_distance":allfinite(distance(b,p["centroid"])) if p else None,"interpretation":"Descriptive feature distance; no authorship or quality inference."}
 def allfinite(x):return x if x is None or math.isfinite(x) else None
-def record_feedback(path,entry):
-    if entry.get("role") not in {"author","technical"} or entry.get("decision") not in {"approve","reject"} or not entry.get("reviewer") or not entry.get("patch_hash"):
-        raise KGECError("Invalid review record")
-    from pathlib import Path
-    rows=load(path) if Path(path).exists() else []
-    rows.append({**entry,"timestamp":now()})
-    save(path,rows)
+def record_feedback(path, entry, *, previous=None):
+    """Write a new review history while preserving any prior revision."""
+    from .schemas import check_reviews
+    rows = check_reviews(load(previous)) if previous else []
+    record = {**entry, "version": "KGEC-review-3.1", "timestamp": now()}
+    save(path, check_reviews([*rows, record]))
+
 def rating_summary(ratings):
     if not ratings:return {"count":0,"mean_voice_rating":None,"mean_fidelity_rating":None,"note":"Awaiting actual blinded human ratings."}
     for x in ratings:

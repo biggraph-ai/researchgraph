@@ -6,7 +6,7 @@ from .util import KGECError, compact, digest, atomic_write
 from .guards import plaintext
 
 def text_output(source,output,spans,patches):
-    t=Path(source).read_bytes().decode("utf-8")
+    t=source.decode("utf-8")
     for s in reversed(spans):
         if s["id"] in patches:
             a,b=s["start"],s["end"]
@@ -23,10 +23,10 @@ def pdf_output(source,output,spans,patches,font_dir=None,scale=1.5):
         raise KGECError("Nimbus Roman fonts required for PDF rendering; set KGEC_FONT_DIR or install fonts-urw-base35")
     archive=fitz.Archive(str(font_dir))
     out=Path(output);out.parent.mkdir(parents=True,exist_ok=True)
-    fd,tmp=tempfile.mkstemp(suffix=".pdf",dir=out.parent);os.close(fd);os.unlink(tmp)
+    fd,tmp=tempfile.mkstemp(suffix=".pdf",dir=out.parent);os.close(fd)
     fit={}
     try:
-      with fitz.open(source) as original,fitz.open(source) as doc:
+      with fitz.open(stream=source,filetype="pdf") as original,fitz.open(stream=source,filetype="pdf") as doc:
         for page in doc:
             bs=page.get_text("blocks")
             pg=page.number+1; edits=[]
@@ -97,7 +97,7 @@ def pdf_output(source,output,spans,patches,font_dir=None,scale=1.5):
                 outside+=int(diff.sum())
             if outside:raise KGECError(f"Raster outside patch changed ({outside} pixels)")
             result={"format":"pdf","pages":len(revised),"retained_spans":retained,"edited_spans":edited,"raster_outside_diff_pixels":outside,"render_scale":scale,"sha256":digest(Path(tmp).read_bytes()),"fit":fit}
-      os.replace(tmp,out)
+      os.link(tmp,out)
       return result
     finally:
       if os.path.exists(tmp):os.unlink(tmp)

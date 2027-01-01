@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kgec-agent"
-version = "3.0.0"
+version = "3.1.0"
 description = "Knowledge-graph-grounded, review-gated academic editing compiler"
 requires-python = ">=3.11"
-dependencies = ["PyMuPDF>=1.26,<1.27", "numpy>=1.26,<3"]
+dependencies = ["PyMuPDF>=1.26,<1.27", "numpy>=1.26,<3", "pydantic>=2.10,<3"]
 
 [project.scripts]
 kgec = "kgec.cli:main"

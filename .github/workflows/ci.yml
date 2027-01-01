@@ -1,0 +1,28 @@
+name: KGEC offline checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.5"
+      - run: sudo apt-get update && sudo apt-get install -y fonts-urw-base35
+      - run: uv sync --locked --python ${{ matrix.python }}
+      - name: Run offline tests and synthetic replay
+        run: |
+          source .venv/bin/activate
+          python -m unittest discover -s tests -v
+          python -m kgec.schemas runs/schemas
+          python -m kgec mutations runs/mutations.json
+          python -c 'import json; r=json.load(open("runs/mutations.json")); assert r["correct"] == r["total"] == 13'
+          bash examples/replay.sh

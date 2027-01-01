@@ -1,7 +1,7 @@
 import unittest,tempfile,copy,json
 from pathlib import Path
 from kgec.util import KGECError,digest,fingerprint
-from kgec.graph import Graph,ingest,verify_source
+from kgec.graph import Graph,ingest,verify_source,review_annotations
 from kgec.guards import test as guard
 from kgec.providers import Replay,CompatibleChat
 from kgec.compiler import plan,approvals_for,compile_document,validate_plan
@@ -15,7 +15,7 @@ ANNOT={"b:01:00":{"role":"results","claims":[CLAIM],"links":[{"type":"QUALIFIED_
 class Fixture(unittest.TestCase):
  def setUp(self):
     self.tmp=tempfile.TemporaryDirectory();self.d=Path(self.tmp.name);self.source=self.d/"source.txt";self.source.write_text(SOURCE)
-    self.g=ingest(self.source,ANNOT)
+    self.g=ingest(self.source,review_annotations(self.source,ANNOT,"fixture"))
     self.provider=Replay({"candidates":{"b:01:00":{"html":GOOD}}})
     self.plan=plan(self.g,self.source,self.provider)
  def tearDown(self):self.tmp.cleanup()
@@ -24,7 +24,7 @@ class Fixture(unittest.TestCase):
     verify_source(self.g,self.source)
  def test_default_keep(self):self.assertEqual(len(ingest(self.source).eligible),0)
  def test_formal_protection(self):
-    with self.assertRaises(KGECError):ingest(self.source,{"b:01:01":{"role":"proof","claims":["x"]}})
+    with self.assertRaises(KGECError):review_annotations(self.source,{"b:01:01":{"role":"proof","claims":["x"]}},"fixture")
  def test_context_has_required_evidence(self):
     ctx=self.g.context("b:01:00");self.assertIn("b:01:01",{n["id"] for n in ctx["nodes"]})
  def test_context_budget_fail_closed(self):
@@ -153,7 +153,8 @@ class AnnotationTests(unittest.TestCase):
       class FakeModel:
         def call(self,*a):return {"role":"result","claims":[{"assertion":"10 tokens","quote":"10 tokens"}],"links":[{"type":"QUALIFIED_BY","to":"b:01:01"}]}
       r=suggest_annotations(FakeModel(),g,["b:01:00"]);self.assertEqual(r["status"],"UNREVIEWED_ANNOTATION_SUGGESTIONS")
-      self.assertEqual(len(ingest(src,r["annotations"]).eligible),1)
+      with self.assertRaises(KGECError):ingest(src,r["annotations"])
+      self.assertEqual(len(ingest(src,review_annotations(src,r,"fixture")).eligible),1)
       class BadModel:
         def call(self,*a):return {"role":"result","claims":[{"assertion":"invented","quote":"20 tokens"}]}
       with self.assertRaises(KGECError):suggest_annotations(BadModel(),g,["b:01:00"])

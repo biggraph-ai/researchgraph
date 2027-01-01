@@ -1,0 +1,262 @@
+"""Strict wire contracts. Export with python -m kgec.schemas DIRECTORY."""
+
+from datetime import datetime
+from pathlib import Path
+from typing import Annotated, Literal
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+)
+
+from .util import KGECError, fingerprint, save
+
+Hash = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+Text = Annotated[str, Field(pattern=r"\S")]
+SpanId = Annotated[str, Field(pattern=r"^b:[0-9]{2,}:[0-9]{2,}$")]
+Relation = Literal[
+    "SUPPORTED_BY",
+    "QUALIFIED_BY",
+    "QUALIFIES",
+    "TESTS_HYPOTHESIS",
+    "EXEMPLIFIED_BY",
+    "DEPENDS_ON",
+    "DEFINES",
+]
+
+
+def timestamp(value):
+    if datetime.fromisoformat(value).tzinfo is None:
+        raise ValueError("Timestamp needs timezone")
+    return value
+
+
+Time = Annotated[str, AfterValidator(timestamp)]
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+
+
+class Claim(Strict):
+    assertion: Text
+    quote: Text | None = None
+    must_contain: list[Text] = Field(default_factory=list)
+    must_not_contain: list[Text] = Field(default_factory=list)
+
+
+class Link(Strict):
+    type: Relation
+    to: SpanId
+
+
+class Annotation(Strict):
+    role: Text = "unknown"
+    claims: list[Claim | Text] = Field(min_length=1)
+    links: list[Link] = Field(default_factory=list)
+
+
+Annotations = dict[SpanId, Annotation]
+
+
+class Suggestions(Strict):
+    status: Literal["UNREVIEWED_ANNOTATION_SUGGESTIONS"]
+    source_sha256: Hash
+    annotations: Annotations
+    instructions: Text
+
+
+class Approval(Strict):
+    version: Literal["KGEC-annotations-3.1"]
+    status: Literal["approved"]
+    source_sha256: Hash
+    annotations: Annotations
+    reviewer: Text
+    timestamp: Time
+    review_hash: Hash
+
+
+class Document(Strict):
+    id: Literal["doc:original"]
+    type: Literal["document"]
+    sha256: Hash
+
+
+class Block(Strict):
+    id: SpanId
+    type: Literal["source_block"]
+    page: int = Field(ge=1)
+    block: int = Field(ge=0)
+    start: int | None = Field(default=None, ge=0)
+    end: int | None = Field(default=None, ge=1)
+    bbox: list[float] | None = Field(default=None, min_length=4, max_length=4)
+    text: str
+    sha256: Hash
+    protected: bool
+    policy: Literal["KEEP", "EDIT_CANDIDATE"]
+    role: Text
+
+
+class Obligation(Claim):
+    id: Text
+    type: Literal["claim_obligation"]
+    annotation_status: Literal["approved"]
+    review_hash: Hash
+
+
+class Concept(Strict):
+    id: Text
+    type: Literal["concept", "move", "revision"]
+    title: Text
+
+
+class Edge(Strict):
+    type: (
+        Relation
+        | Literal[
+            "EXTRACTED_FROM",
+            "PART_OF",
+            "PRECEDES",
+            "CONCERNS",
+            "USES_MOVE",
+            "GROUNDED_IN",
+            "OBSERVED_IN",
+            "REVISES",
+            "CONTEXT_FROM",
+        ]
+    )
+    origin: Text = Field(alias="from")
+    to: Text
+
+
+class GraphData(Strict):
+    version: Literal["KGEC-3.1"] = Field(alias="schema")
+    source_sha256: Hash
+    review: Approval | None
+    nodes: list[
+        Annotated[Document | Block | Obligation | Concept, Field(discriminator="type")]
+    ]
+    edges: list[Edge]
+
+
+class Screen(Strict):
+    decision: Literal["pass", "fail", "uncertain", "not_run"]
+    issues: list[str]
+
+
+class Voice(Strict):
+    role: Text
+    source_features: dict[str, float]
+    candidate_features: dict[str, float]
+    reference_status: Literal["documented", "provisional", "unavailable"]
+    source_distance: float | None
+    candidate_distance: float | None
+    interpretation: Text
+
+
+class Patch(Strict):
+    span: SpanId
+    source_sha256: Hash
+    span_sha256: Hash
+    context_sha256: Hash
+    html: Text
+    text: Text
+    guards: dict[str, bool]
+    semantic_screen: Screen
+    obligations: list[Text] = Field(min_length=1)
+    voice_measure: Voice
+    patch_hash: Hash
+
+
+class Decision(Strict):
+    span: SpanId
+    decision: Literal["REJECT", "ASK_AUTHOR", "KEEP", "PENDING_REVIEW"]
+    guards: dict[str, bool] | None = None
+    semantic: Screen | None = None
+    reason: Text | None = None
+    patch_hash: Hash | None = None
+
+
+class Plan(Strict):
+    version: Literal["KGEC-plan-3.1"] = Field(alias="schema")
+    source_sha256: Hash
+    graph_sha256: Hash
+    profile_sha256: Hash
+    patches: list[Patch]
+    decisions: list[Decision]
+    created: Time
+
+
+class Review(Strict):
+    version: Literal["KGEC-review-3.1"]
+    patch_hash: Hash
+    span: SpanId
+    reviewer: Text
+    role: Literal["author", "technical"]
+    decision: Literal["approve", "reject"]
+    timestamp: Time
+    preference: Text | None = None
+
+
+def check(model, data):
+    try:
+        TypeAdapter(model).validate_python(data, strict=True)
+    except ValidationError as exc:
+        error = exc.errors(include_input=False)[0]
+        raise KGECError(
+            f"Invalid {getattr(model, '__name__', 'data')} at {error['loc']} ({error['type']})"
+        ) from None
+    return data
+
+
+def check_plan(data):
+    check(Plan, data)
+    expected = []
+    for p in data["patches"]:
+        if (
+            fingerprint({k: v for k, v in p.items() if k != "patch_hash"})
+            != p["patch_hash"]
+        ):
+            raise KGECError("Patch hash changed")
+        expected.append((p["span"], p["patch_hash"]))
+    pending = [
+        (d["span"], d.get("patch_hash"))
+        for d in data["decisions"]
+        if d["decision"] == "PENDING_REVIEW"
+    ]
+    if pending != expected or len({s for s, _ in expected}) != len(expected):
+        raise KGECError("Inconsistent plan decisions")
+    return data
+
+
+def check_reviews(rows):
+    check(list[Review], rows)
+    for row in rows:
+        if "preference" in row and (
+            row["role"] != "author"
+            or row["decision"] != "approve"
+            or not row["preference"]
+        ):
+            raise KGECError("Invalid preference record")
+    return rows
+
+
+if __name__ == "__main__":
+    import sys
+
+    for name, model in {
+        "annotations": Annotations,
+        "suggestions": Suggestions,
+        "approval": Approval,
+        "graph": GraphData,
+        "plan": Plan,
+        "reviews": list[Review],
+    }.items():
+        data = TypeAdapter(model).json_schema()
+        data["$id"] = f"urn:kgec:3.1:{name}"
+        data["$schema"] = "https://json-schema.org/draft/2020-12/schema"
+        save(Path(sys.argv[1]) / f"{name}-3.1.json", data)
