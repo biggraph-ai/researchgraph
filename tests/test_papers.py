@@ -187,7 +187,7 @@ class SuggestionTest(PapersCase):
         self.assertEqual(self.p.outline(paper)["revision"], 0)
         made = self.p.suggest(paper, key, "Proposed.")
         self.p.decide(made["suggestion"], True, "My own words.")
-        self.assertEqual(self.p.paragraph(paper, key)["history"][0]["origin"], "author")
+        self.assertEqual(self.p.paragraph(paper, key)["history"][0]["origin"], "suggestion edited by author")
 
     def test_stale_suggestion_stays_pending(self):
         paper = self.add()

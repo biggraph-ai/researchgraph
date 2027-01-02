@@ -12,6 +12,7 @@ from pathlib import Path
 from . import language
 from .feedback import review
 from .paper_files import FORMATS, exports, isolated, one_line
+from .reports import ACCEPTED, EDITED
 from .util import KGECError, digest, fingerprint, now
 
 MAX_UPLOAD = 20_000_000
@@ -23,7 +24,7 @@ KEPT_EXPORTS = 10
 APPROVAL = "author approved"
 ORIGINAL = "original"
 USER = re.compile(r"[A-Za-z0-9_.:@-]{1,128}")
-VERSION = 2
+VERSION = 3
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS papers(
   id TEXT PRIMARY KEY, title TEXT NOT NULL, created TEXT NOT NULL,
@@ -48,6 +49,11 @@ CREATE TABLE IF NOT EXISTS languages(
 CREATE TABLE IF NOT EXISTS attempts(
   paper TEXT NOT NULL, paragraph TEXT NOT NULL, failed INTEGER NOT NULL,
   PRIMARY KEY(paper, paragraph));
+CREATE TABLE IF NOT EXISTS reports(
+  id TEXT PRIMARY KEY, paper TEXT NOT NULL, viewer TEXT NOT NULL, sha TEXT NOT NULL,
+  text TEXT NOT NULL, state TEXT NOT NULL, task TEXT, result TEXT,
+  created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS report_log(created TEXT NOT NULL);
 """
 
 
@@ -316,6 +322,7 @@ class Papers:
                 "exports",
                 "languages",
                 "attempts",
+                "reports",
             ):
                 db.execute(f"DELETE FROM {table} WHERE paper=?", (paper,))
             db.execute("DELETE FROM papers WHERE id=?", (paper,))
@@ -521,7 +528,7 @@ class Papers:
             item["paragraph"],
             text,
             item["base"],
-            "suggestion accepted by author" if same else "author",
+            ACCEPTED if same else EDITED,
             close,
         )
         return {"suggestion": key, "status": "accepted", **saved}
