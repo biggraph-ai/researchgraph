@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from .pangram import FRACTIONS, Pending, lock_text
 from .paper_files import one_line
 from .util import KGECError, digest, now
+from .wording import place
 
 DAILY_REPORTS = 5
 MAX_WORDS = 25_000
@@ -104,18 +105,20 @@ def _text(papers, db, row):
         for b in json.loads(row["blocks"])
         if b["kind"] == "prose"
     ]
+    # Keep paragraphs apart only by blank lines, so passages can be placed again.
+    spans = [(key, text) for key, text in spans if text]
     text = lock_text(spans)["text"]
     words = len(text.split())
     if not 1 <= words <= MAX_WORDS:
         raise KGECError(f"A report covers 1 to {MAX_WORDS:,} words. This has {words:,}.")
-    return text, words
+    return text, words, [key for key, _ in spans]
 
 
 def view(papers, paper, viewer, client):
     """Show what would be sent, and the latest report this same browser asked for."""
     with papers._db() as db:
         row = papers._paper(db, paper)
-        text, words = _text(papers, db, row)
+        text, words, _ = _text(papers, db, row)
         last = db.execute(
             "SELECT * FROM reports WHERE paper=? AND viewer=? ORDER BY rowid DESC LIMIT 1",
             (paper, digest(viewer)),
@@ -134,9 +137,17 @@ def view(papers, paper, viewer, client):
         # One poll per page view. The page reloads itself while the task runs.
         try:
             done = client(max_polls=1).poll(last["text"], last["task"])
+            ids = json.loads(last["result"])["ids"]
+            passages, missed = place(done["windows"], ids, last["text"])
             last.update(
                 state="done",
-                result=json.dumps({k: done[k] for k in (*FRACTIONS, "version")}),
+                result=json.dumps(
+                    {
+                        **{k: done[k] for k in (*FRACTIONS, "version")},
+                        "passages": passages,
+                        "not_placed": missed,
+                    }
+                ),
             )
         except Pending:
             pass
@@ -152,8 +163,11 @@ def view(papers, paper, viewer, client):
         "state": last["state"],
         "created": last["created"],
         "current": last["sha"] == result["sha256"],
-        "result": json.loads(last["result"]) if last["result"] else None,
+        "result": json.loads(last["result"]) if last["state"] == "done" else None,
     }
+    if result["report"]["result"]:
+        for p in result["report"]["result"].get("passages", ()):
+            p["current"] = p["text"].strip() in text
     return result
 
 
@@ -164,7 +178,7 @@ def send(papers, paper, viewer, sha, client):
     key = "r_" + secrets.token_hex(12)
     day = (datetime.now(UTC) - timedelta(days=1)).isoformat()
     with papers._db(write=True) as db:
-        text, _ = _text(papers, db, papers._paper(db, paper))
+        text, _, ids = _text(papers, db, papers._paper(db, paper))
         if digest(text) != sha:
             raise KGECError("Your paper changed after this page was opened. Reload it.")
         if db.execute(
@@ -181,8 +195,8 @@ def send(papers, paper, viewer, sha, client):
             raise KGECError(f"The limit is {DAILY_REPORTS} reports a day")
         db.execute("INSERT INTO report_log VALUES(?)", (now(),))
         db.execute(
-            "INSERT INTO reports VALUES(?,?,?,?,?,'failed',NULL,NULL,?)",
-            (key, paper, digest(viewer), sha, text, now()),
+            "INSERT INTO reports VALUES(?,?,?,?,?,'failed',NULL,?,?)",
+            (key, paper, digest(viewer), sha, text, json.dumps({"ids": ids}), now()),
         )
     pangram = client(max_polls=1)
     pangram.catalog()

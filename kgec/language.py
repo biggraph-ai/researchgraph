@@ -14,6 +14,9 @@ NAME = "clear"
 TRIES = 5
 MAX_WORDS = 30
 MAX_BREAKS = 3
+# Four sentences within four words of each other: 6% of paragraphs in real papers.
+RHYTHM_RUN = 4
+RHYTHM_RANGE = 4
 MAX_TERMS = 200
 
 FILLER = (
@@ -142,6 +145,11 @@ RULES = [
         for code, (_, _, rule, avoid, write) in PATTERNS.items()
     ),
     {
+        "code": "sentence_rhythm",
+        "rule": f"Mix short and long sentences. Do not write {RHYTHM_RUN} in a row with "
+        "nearly the same length.",
+    },
+    {
         "code": "term_variant",
         "rule": "Use the author's approved term every time. Do not vary it.",
     },
@@ -169,6 +177,11 @@ def _mask(text):
         text = pattern.sub(lambda m: "X" * len(m.group()), text)
     text = ABBREVIATION.sub(lambda m: m.group().replace(".", "_"), text)
     return re.sub(r"\\[a-zA-Z]+\*?", lambda m: " " * len(m.group()), text)
+
+
+def sentences(text):
+    """Offsets of each sentence in the original text."""
+    return [m.span() for m in SENTENCE.finditer(_mask(text))]
 
 
 def _search(pattern, text, start_only=False):
@@ -231,11 +244,24 @@ def check(paragraph, text, terms=None):
             item(paragraph, "language", code, message, [text[start:end]], at=[start, end])
         )
 
+    run = []
     for sentence in SENTENCE.finditer(masked):
         start, end = sentence.span()
         body = sentence.group()
         words = len(re.findall(r"\w+(?:[-'’./]\w+)*", body))
         breaks = len(re.findall(r"[,;:](?=\s)", body))
+        run = [*run[1 - RHYTHM_RUN :], (words, start)]
+        counts = [n for n, _ in run]
+        even = max(counts) - min(counts) <= RHYTHM_RANGE and max(counts) <= 1.5 * min(counts)
+        if len(run) == RHYTHM_RUN and even:
+            add(
+                "sentence_rhythm",
+                f"These {RHYTHM_RUN} sentences have nearly the same length. Join two "
+                "related ones or shorten one.",
+                run[0][1],
+                end,
+            )
+            run = []
         if words > MAX_WORDS:
             add(
                 "sentence_length",
@@ -305,5 +331,6 @@ def guide(terms):
         "tries": TRIES,
         "how": "Write, send the text with paragraph_suggest, fix each finding it "
         "returns, and send it again. Write in the author's direct voice: say who did what, and "
-        "never claim work or an opinion that the paper does not state. Do not change the meaning to satisfy a rule.",
+        "never claim work or an opinion that the paper does not state. If author_style is "
+        "given, match its sentence length and manner, not its facts. Do not change the meaning to satisfy a rule.",
     }

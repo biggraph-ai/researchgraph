@@ -29,7 +29,7 @@ from pydantic import Field, ValidationError, validate_call
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import __version__, language, reports
+from . import __version__, language, reports, wording
 from .pangram import Pangram
 from .papers import MAX_TEXT, MAX_UPLOAD, Papers, user_folder
 from .util import KGECError
@@ -41,6 +41,7 @@ LIFETIME = {
     "review": 24 * HOUR,
     "language": 24 * HOUR,
     "report": 24 * HOUR,
+    "style": 24 * HOUR,
     "download": HOUR,
 }
 MIN_KEY = 32
@@ -59,6 +60,9 @@ ai_use_statement drafts a disclosure from the edit history. Offer it before an e
 tell the author what it cannot see. detector_report_link gives the author a page for a
 Pangram report. Its result is for the author alone: never ask for it, and never rewrite
 text to change a detector's result.
+ai_wording lists sentences that came from AI suggestions. It is there so the author can
+write them in their own words. Show them, ask what the author means, and check the
+author's text with paragraph_check. Do not rewrite flagged sentences yourself.
 Pin a version when the author asks. Exports are "author approved", which does not mean
 independently reviewed."""
 
@@ -133,6 +137,15 @@ class Operations:
         made = self.papers.propose_language(paper, terms or {})
         return {**made, "setup_link": self.link("language", paper)}
 
+    def ai_wording(self, paper: str):
+        return wording.ai_wording(self.papers, paper)
+
+    def style_sample_link(self, paper: str):
+        return {
+            **wording.sample(self.papers, paper),
+            "style_link": self.link("style", paper),
+        }
+
     def ai_use_statement(self, paper: str, system: str = ""):
         return reports.statement(self.papers, paper, system)
 
@@ -176,15 +189,18 @@ class Operations:
     ):
         return self.papers.set_language(paper, enabled, terms)
 
+    def style_set(self, paper: str, use: bool):
+        return wording.set_sample(self.papers, paper, use)
+
     def paper_delete(self, paper: str):
         return self.papers.delete(paper)
 
 
 API = frozenset(
-    name for name in vars(Operations) if name.split("_")[0] in {"paper", "paragraph", "version", "suggestion", "language", "ai", "detector"}
+    name for name in vars(Operations) if name.split("_")[0] in {"paper", "paragraph", "version", "suggestion", "language", "ai", "detector", "style"}
 )  # fmt: skip
 AUTHOR_ONLY = frozenset(
-    {"paragraph_save", "suggestion_decide", "language_set", "paper_delete"}
+    {"paragraph_save", "suggestion_decide", "language_set", "style_set", "paper_delete"}
 )
 
 PAGE = """<!doctype html><html lang="en"><meta charset="utf-8">
@@ -278,6 +294,21 @@ def _setup(item):
     )
 
 
+def _style(item):
+    button = (
+        '<button name="choice" value="stop">Stop using this paper</button>'
+        if item["used"]
+        else '<button name="choice" value="use">I wrote it myself, use it</button>'
+    )
+    return (
+        f"<p>Use the uploaded text of <b>{escape(item['title'])}</b> as a sample of how "
+        "you write?</p><p>Choose this only if you wrote the text yourself, without AI "
+        "wording. When the writing language is on, your AI assistant reads up to three "
+        "paragraphs from your samples and follows your usual sentence length.</p>"
+        f'<form method="post">{button}</form>'
+    )
+
+
 def _report(item):
     parts = []
     report = item["report"]
@@ -294,10 +325,29 @@ def _report(item):
                 )
             )
             parts.append(f"<h2>Pangram's result</h2><ul>{rows}</ul>")
+            passages = r.get("passages", [])
+            if passages:
+                rows = "".join(
+                    f"<li><b>{escape(p['label'])}</b>, "
+                    f"{escape((p['confidence'] or 'unknown').lower())} confidence"
+                    f"{'' if p['current'] else ', changed since'}"
+                    f"<br>{escape(p['text'])}</li>"
+                    for p in passages
+                )
+                parts.append(
+                    "<h2>Passages to look at</h2><p>If AI wrote one of these, say it in your "
+                    "own words and keep the facts. If you wrote it yourself, leave it."
+                    f"</p><ul>{rows}</ul>"
+                )
+            if r.get("not_placed"):
+                parts.append(
+                    f"<p>{r['not_placed']} more marked passages could not be placed.</p>"
+                )
             if not report["current"]:
                 parts.append("<p>Your paper has changed since this report.</p>")
             parts.append(
-                "<p>This is an estimate and can be wrong. It does not prove who wrote "
+                "<p>This is an estimate and can be wrong in both directions, above all for "
+                "short passages and text with many formulas. It does not prove who wrote "
                 "the text, and it does not replace telling your venue how you used AI."
                 "</p>"
             )
@@ -486,6 +536,16 @@ def build(root, key, public_url, pangram=None):
         return await tool(ctx, "language_setup", paper=paper, terms=terms)
 
     @mcp.tool(annotations=read)
+    async def ai_wording(paper: Paper, ctx: Context) -> dict:
+        """List current sentences that came from accepted AI suggestions: written by AI ("ai"), or AI and author wording mixed ("ai_edited"), so the author can write them in their own words. Read from the edit history, not from a detector."""
+        return await tool(ctx, "ai_wording", paper=paper)
+
+    @mcp.tool(annotations=read)
+    async def style_sample_link(paper: Paper, ctx: Context) -> dict:
+        """Return a page where the author can confirm that they wrote the uploaded paper themselves and use it as a sample of their own style. Changes nothing by itself."""
+        return await tool(ctx, "style_sample_link", paper=paper)
+
+    @mcp.tool(annotations=read)
     async def ai_use_statement(paper: Paper, ctx: Context, system: str = "") -> dict:
         """Draft an AI-use disclosure from the paper's saved edit history. Give the AI system's name and version in system. Show the author add_yourself too: it lists what KGEC cannot see."""
         return await tool(ctx, "ai_use_statement", paper=paper, system=system)
@@ -613,6 +673,30 @@ def build(root, key, public_url, pangram=None):
             await linked(request, "language", "set_language", choice == "on", terms)
             body = "<p>Your terms are saved. You can go back to the chat.</p>"
             return _page(f"The writing language is {choice}", body)
+        except Exception as exc:
+            reason, status = _reason(exc)
+            return _page("Nothing was changed", f"<p>{escape(reason)}</p>", status)
+
+    @mcp.custom_route("/l/style/{token}", methods=["GET", "POST"])
+    async def own_style(request):
+        try:
+            folder, paper = links.read("style", request.path_params["token"])
+            store = Papers(root, folder)
+            if request.method == "GET":
+                item = await anyio.to_thread.run_sync(wording.sample, store, paper)
+                return _page("Your writing style", _style(item))
+            form = parse_qs((await _body(request, 1000)).decode())
+            choice = form.get("choice", [""])[0]
+            if choice not in {"use", "stop"}:
+                raise KGECError("Choose whether to use this paper")
+            await anyio.to_thread.run_sync(
+                wording.set_sample, store, paper, choice == "use"
+            )
+            used = "is now" if choice == "use" else "is no longer"
+            return _page(
+                "Your choice is saved",
+                f"<p>This paper {used} a sample of your style. You can go back to the chat.</p>",
+            )
         except Exception as exc:
             reason, status = _reason(exc)
             return _page("Nothing was changed", f"<p>{escape(reason)}</p>", status)
