@@ -41,6 +41,22 @@ TRAILING = (
     r",\s+(?:thereby\s+|thus\s+|\w+ly\s+)?(?!(?:includ|exclud|dur|accord|depend|regard|concern)ing\b)"
     r"\w{2,}ing\s+(?:the|a|an|its|their|this|that|these|those|it|them|us|all|each|every|both|any|more|no)\b"
 )
+STUDY = (
+    r"measured|tested|evaluated|compared|analy[sz]ed|calculated|computed|observed|found|"
+    r"shown|demonstrated|proposed|introduced|implemented|developed|designed|trained|"
+    r"conducted|performed|carried out|collected|selected|investigated|examined"
+)
+# A passive that names its actor ("was tested by the vendor") is clear already.
+HIDDEN = (
+    rf"(?:it (?:is|was|has been|can be) (?:{STUDY}|argued|noted|seen|concluded|assumed) that|"
+    rf"(?:was|were|has been|have been) (?:\w+ly )?(?:{STUDY}))(?![^.;]*\bby\b)"
+)
+SIDE = re.compile(r"\b(?:that|which|than|if|when|until|before|after|once|no|any)\b", re.I)
+NOUN_ACTION = (
+    r"(?:perform|conduct|carry out|carries out|undertake|undertook|make|made|do|did|provide)"
+    r"(?:s|ed)? (?:an?|the) (?:\w+ )?(?:evaluation|analysis|comparison|assessment|"
+    r"investigation|examination|measurement|calculation|study|description|discussion) of"
+)
 # A LaTeX "--" between digits is a range, as in 20--22.
 DASH = r"—|(?<!-)---(?!-)|(?<![-\d])--(?!-)|(?<!-)--(?![-\d])|\s–\s"
 
@@ -87,6 +103,21 @@ PATTERNS = {
         "Use plain words that carry a fact.",
         "The cache plays a crucial role in performance.",
         "The cache halves the response time.",
+    ),
+    "hidden_actor": (
+        HIDDEN,
+        'Say who did it, such as "we measured". Keep the passive only if the actor is '
+        "not you, and name the actor.",
+        'Speak as the author. Say "we" or "I" for your own work.',
+        "It was found that latency fell. Latency was measured twice.",
+        "We found that latency fell. We measured latency twice.",
+    ),
+    "noun_action": (
+        NOUN_ACTION,
+        "Use the verb itself.",
+        "Use a verb for an action, not a noun.",
+        "We performed an analysis of the logs.",
+        "We analyzed the logs.",
     ),
     "empty_emphasis": (
         EMPHASIS,
@@ -226,6 +257,12 @@ def check(paragraph, text, terms=None):
             elif code in START_ONLY:
                 pattern = rf"(?:{pattern})(?![\w-])"
             for a, b in _search(pattern, body, code in START_ONLY):
+                # The actor is clear when work is cited. Side clauses and "no skills
+                # were tested" often read better as they are.
+                if code == "hidden_actor" and (
+                    CITE.search(text[start:end]) or SIDE.search(body[:a])
+                ):
+                    continue
                 add(code, message, start + a, start + b)
     for term, others in (terms or {}).items():
         approved = [m.span() for m in re.finditer(_word(re.escape(term)), masked, re.I)]
@@ -267,5 +304,6 @@ def guide(terms):
         "terms": terms,
         "tries": TRIES,
         "how": "Write, send the text with paragraph_suggest, fix each finding it "
-        "returns, and send it again. Do not change the meaning to satisfy a rule.",
+        "returns, and send it again. Write in the author's direct voice: say who did what, and "
+        "never claim work or an opinion that the paper does not state. Do not change the meaning to satisfy a rule.",
     }

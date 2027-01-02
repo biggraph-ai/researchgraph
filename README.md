@@ -618,6 +618,8 @@ The web API takes the same headers and a JSON object at `POST /api/<operation>`.
 
 When it is on, `paragraph_suggest` checks the agent's text first, as a compiler checks code. Text that breaks a rule comes back as `needs changes`, with the place of each finding in `at`. So does text that loses or adds a number, citation, formula, negation or degree of certainty, unless the agent names that change in `intended_changes` because the author asked for it. After five tries the author gets the text anyway, with its open findings shown. The author's own edits only get comments.
 
+The rules ask for a direct author voice: "we measured", not "it was measured". The agent may not claim work or opinions that the paper does not state.
+
 The rules are lexical patterns, so they can miss a problem or flag a good sentence. They cannot prove that the meaning is unchanged: the author still decides. They describe clear writing and are not tuned to any AI detector. Authors still need to follow their venue's rules on disclosing AI use.
 
 **Feedback.** Changed numbers, citations, formulas and units come back as `warning`; wording questions come back as `note`. Neither blocks a save. Edits that the file format cannot hold are refused, for example a blank line inside a paragraph. Word edits must keep specially formatted words. Only body paragraphs can be edited.

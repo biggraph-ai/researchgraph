@@ -32,6 +32,10 @@ class RuleTest(unittest.TestCase):
             "The cost $a, b, c, d, e$ is fixed \\cite{a,b,c,d,e}.",
             "The `very` flag is off.",
             "Runs took 20--22 s.",
+            "The engine was tested by the vendor.",
+            "The file is selected once.",
+            "No real skills were tested.",
+            "The effect was analyzed earlier \\cite{a}.",
             "The note said ``It is very odd.'' Nobody replied.",
             'One user wrote "This is extremely slow" twice.',
         ):
