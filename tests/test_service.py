@@ -301,6 +301,71 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         guide = await self.call("ivy", "language_guide", paper=paper)
         self.assertIsNone(guide["author_style"])
 
+    async def test_edit_link_opens_only_its_own_paper(self):
+        mine, other = await self.start("ivy"), await self.start("ivy")
+        link = (await self.call("ivy", "editor_link", paper=mine))["edit_link"]
+        page = await self.http("GET", link)
+        self.assertIn(f'data-paper="{mine}"', page.text)
+        policy = page.headers["content-security-policy"]
+        self.assertIn("script-src 'self'", policy)
+        self.assertNotIn("unsafe", policy)
+        for name in ("editor.js", "editor.css"):
+            reply = await self.http("GET", f"{self.url}/l/assets/{name}")
+            self.assertEqual(reply.status_code, 200)
+        self.assertEqual(
+            (await self.http("GET", f"{self.url}/l/assets/papers.py")).status_code, 404
+        )
+
+        async def act(name, url=link, **args):
+            return await self.http("POST", f"{url}/{name}", json=args)
+
+        key = await self.find("ivy", mine, "The end")
+        args = {"paragraph": key, "text": "It ends.", "expected_revision": 0}
+        saved = await act("paragraph_save", paper=mine, **args)
+        self.assertEqual(saved.json()["revision"], 1)
+        made = await self.call(
+            "ivy", "paragraph_suggest", paper=other, paragraph=key, text="No end."
+        )
+        for name, body in (
+            ("paragraph_save", {"paper": other, **args}),
+            ("paper_document", {"paper": other}),
+            ("suggestion_get", {"suggestion": made["suggestion"]}),
+            ("suggestion_decide", {"suggestion": made["suggestion"], "accept": True}),
+            ("paper_list", {}),
+            ("paper_create", {"title": "x"}),
+            ("paper_delete", {"paper": mine}),
+            ("editor_link", {}),
+            ("__init__", {}),
+        ):
+            reply = await act(name, **body)
+            self.assertIn(reply.status_code, (400, 404), name)
+        row = await self.call("ivy", "paragraph_get", paper=other, paragraph=key)
+        self.assertEqual(row["revision"], 0)
+        # An agent cannot get a link to everything. The platform can.
+        with self.assertRaises(KGECError):
+            await self.call("ivy", "editor_link")
+        whole = (await self.api("ivy", "editor_link")).json()["edit_link"]
+        listed = await act("paper_list", whole)
+        self.assertEqual(len(listed.json()["papers"]), 2)
+        self.assertEqual(
+            (await act("paper_delete", whole, paper=other)).status_code, 200
+        )
+
+    async def test_edit_page_uploads_the_file(self):
+        made = await self.call("jo", "paper_create", title="New")
+        link, paper = made["edit_link"], made["paper"]
+        found = await self.http("POST", f"{link}/paper_document", json={"paper": paper})
+        self.assertIsNone(found.json()["format"])
+        sent = await self.http(
+            "POST",
+            f"{link}/upload",
+            content=TEXT.encode(),
+            headers={"X-Filename": "p.md", "X-Paper": "p_other"},
+        )
+        self.assertEqual(sent.json()["paper"], paper)
+        found = await self.http("POST", f"{link}/paper_document", json={"paper": paper})
+        self.assertEqual(found.json()["paragraphs"][1]["text"], "Method A used 42 ms [1].")
+
     async def test_links_cannot_be_changed_reused_or_kept(self):
         made = await self.call("fay", "paper_create", title="x")
         link = made["upload_link"]

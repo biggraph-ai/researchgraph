@@ -40,3 +40,5 @@ jobs:
           python -m kgec extract examples/paragraphs.md runs/quantitative.json --quantitative-only
           node --check kgec/workspace.js
           node --check tests/workspace.cjs
+          node --check kgec/editor.js
+          node --check tests/editor.cjs

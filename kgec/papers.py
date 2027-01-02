@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import language
 from .feedback import item, review
-from .paper_files import FORMATS, exports, isolated, one_line
+from .paper_files import FORMATS, MAX_PARAGRAPHS, exports, isolated, one_line
 from .reports import ACCEPTED, EDITED
 from .util import KGECError, digest, fingerprint, now
 from .wording import compare_style, style
@@ -24,6 +24,7 @@ MAX_PINS = 200
 KEPT_EXPORTS = 10
 APPROVAL = "author approved"
 ORIGINAL = "original"
+JOINED = re.compile(r"(?:joined|split) (?:with|into|from) (\S+)")
 USER = re.compile(r"[A-Za-z0-9_.:@-]{1,128}")
 VERSION = 4
 SCHEMA = """
@@ -138,12 +139,46 @@ class Papers:
         }
 
     @staticmethod
-    def _block(row, paragraph, editable=False):
-        for block in json.loads(row["blocks"]):
+    def _layout(row, state):
+        """Blocks in reading order, with their current text, after joins and splits.
+
+        Joins and splits are ordinary revisions, so pins and restore cover them. A
+        paragraph joined into another one has empty text. The second half of a split
+        gets the ID of the first half plus "+1", "+2" and so on.
+        """
+        children = {}
+        for key in state:
+            parent, mark, n = key.rpartition("+")
+            if mark:
+                children.setdefault(parent, []).append((int(n), key))
+
+        def walk(block):
+            text = state.get(block["id"], (block["text"], 0))[0]
+            if text:
+                yield {**block, "text": text}
+            # The newest split is nearest to the paragraph that was cut.
+            for _, key in sorted(children.get(block["id"], ()), reverse=True):
+                yield from walk({**block, "id": key})
+
+        return [b for block in json.loads(row["blocks"]) for b in walk(block)]
+
+    @staticmethod
+    def _editable(block):
+        # A PDF is rebuilt from its text, so its headings are plain text too.
+        return block["kind"] == "prose" or (
+            block["kind"] == "section" and block["format"] == "pdf"
+        )
+
+    def _block(self, row, paragraph, state, editable=False):
+        for block in self._layout(row, state):
             if block["id"] == paragraph:
-                if editable and block["kind"] != "prose":
+                if editable and not self._editable(block):
                     raise KGECError(f"A {block['kind']} block cannot be edited here")
                 return block
+        if paragraph in state or paragraph in {
+            b["id"] for b in json.loads(row["blocks"])
+        }:
+            raise KGECError("This paragraph was joined or split. Load the paper again.")
         raise KGECError("Paragraph not found")
 
     def _verify(self, db, row):
@@ -179,8 +214,27 @@ class Papers:
                 )
             ]
 
-    def outline(self, paper, start=0, limit=100):
-        if start < 0 or not 1 <= limit <= 500:
+    @staticmethod
+    def _parts(block, state):
+        """Pages that an untouched paragraph was joined from, and where to undo it."""
+        if block["id"] in state:
+            return []
+        return [{"page": p["page"], "at": p["at"]} for p in block.get("joined", ())]
+
+    def find(self, paper):
+        with self._db() as db:
+            row = self._paper(db, paper, ready=False)
+        return {"paper": paper, "title": row["title"], "format": row["format"]}
+
+    def document(self, paper):
+        """The whole paper with full text, for the author's editing page."""
+        found = self.find(paper)
+        if found["format"] is None:
+            return found
+        return self.outline(paper, 0, 2 * MAX_PARAGRAPHS, full=True)
+
+    def outline(self, paper, start=0, limit=100, full=False):
+        if start < 0 or not (1 <= limit <= 500 or full):
             raise KGECError("Use a start of 0 or more and a limit from 1 to 500")
         with self._db() as db:
             row = self._paper(db, paper)
@@ -203,17 +257,22 @@ class Papers:
                     (paper,),
                 )
             ]
-        blocks = json.loads(row["blocks"])
+        blocks = self._layout(row, state)
+        pending = [p for p in pending if p["paragraph"] in {b["id"] for b in blocks}]
         shown = []
         for b in blocks[start : start + limit]:
-            text, revision = state.get(b["id"], (b["text"], 0))
             shown.append(
                 {
                     "paragraph": b["id"],
                     "kind": b["kind"],
-                    "editable": b["kind"] == "prose",
-                    "preview": one_line(text)[:120],
-                    "revision": revision,
+                    "editable": self._editable(b),
+                    "page": b["page"],
+                    **(
+                        {"text": b["text"], "joined": self._parts(b, state)}
+                        if full
+                        else {"preview": one_line(b["text"])[:120]}
+                    ),
+                    "revision": state.get(b["id"], (None, 0))[1],
                 }
             )
         end = start + len(shown)
@@ -234,24 +293,35 @@ class Papers:
     def paragraph(self, paper, paragraph):
         with self._db() as db:
             row = self._paper(db, paper)
-            block = self._block(row, paragraph)
+            state = self._state(db, paper, self._head(db, paper))
+            block = self._block(row, paragraph, state)
             history = [
                 dict(r)
                 for r in db.execute(
                     "SELECT seq AS revision, origin, created, text FROM revisions "
-                    "WHERE paper=? AND paragraph=? ORDER BY seq DESC LIMIT 20",
+                    "WHERE paper=? AND paragraph=? ORDER BY seq",
                     (paper, paragraph),
                 )
             ]
+        source = {b["id"]: b["text"] for b in json.loads(row["blocks"])}
+        # After a join or split, compare with the text as it was joined or split.
+        original = source.get(paragraph, "")
+        seen = {original: original}
+        for r in history:
+            if JOINED.fullmatch(r["origin"]):
+                original = r["text"]
+            elif r["origin"].startswith("restored from"):
+                original = seen.get(r["text"], original)
+            seen[r["text"]] = original
         return {
             "paper": paper,
             "paragraph": paragraph,
             "kind": block["kind"],
-            "editable": block["kind"] == "prose",
-            "text": history[0]["text"] if history else block["text"],
-            "revision": history[0]["revision"] if history else 0,
-            "original": block["text"],
-            "history": history,
+            "editable": self._editable(block),
+            "text": block["text"],
+            "revision": history[-1]["revision"] if history else 0,
+            "original": original,
+            "history": [r for r in reversed(history) if r["text"]][:20],
         }
 
     def check(self, paper, paragraph, text=None):
@@ -373,7 +443,7 @@ class Papers:
                 "seq": seq,
                 "paragraph": paragraph,
                 "text": text,
-                "origin": origin,
+                "origin": origin if isinstance(origin, str) else origin[paragraph],
                 "created": now(),
             }
             link = _link(r, prev)
@@ -402,22 +472,23 @@ class Papers:
                 return self._append(db, row, changes, origin), row, state, changes
         raise KGECError("The paper is being edited elsewhere. Try again.")
 
+    def _current(self, row, state, paragraph, expected):
+        text = self._block(row, paragraph, state, editable=True)["text"]
+        if state.get(paragraph, (None, 0))[1] != expected:
+            raise KGECError("This paragraph changed after you opened it. Load it again.")
+        return text
+
     def save(
         self, paper, paragraph, text, expected_revision, origin="author", finish=None
     ):
         text = self._clean(text)
 
         def prepare(db, row, state):
-            block = self._block(row, paragraph, editable=True)
-            current, revision = state.get(paragraph, (block["text"], 0))
-            if revision != expected_revision:
-                raise KGECError(
-                    "This paragraph changed after you opened it. Load it again."
-                )
+            current = self._current(row, state, paragraph, expected_revision)
             return {} if text == current else {paragraph: text}
 
         _, row, state, changes = self._change(paper, prepare, origin, finish)
-        before = state.get(paragraph, (self._block(row, paragraph)["text"], 0))[0]
+        before = self._block(row, paragraph, state)["text"]
         now_at = self.paragraph(paper, paragraph)
         return {
             "paper": paper,
@@ -439,10 +510,10 @@ class Papers:
         note = one_line(note)[:500]
         with self._db() as db:
             row = self._paper(db, paper)
-            block = self._block(row, paragraph, editable=True)
             state = self._state(db, paper, self._head(db, paper))
+            current = self._block(row, paragraph, state, editable=True)["text"]
             rules = self._rules(db, paper)
-        current, revision = state.get(paragraph, (block["text"], 0))
+        revision = state.get(paragraph, (None, 0))[1]
         text = self._fits(row, state, {paragraph: text})[paragraph]
         if text == current:
             raise KGECError("The suggestion is the same as the current text")
@@ -536,6 +607,69 @@ class Papers:
         )
         return {"suggestion": key, "status": "accepted", **saved}
 
+    # Repairing paragraphs that a PDF broke. Only the author's own action gets here.
+
+    @staticmethod
+    def _rebuilt(row):
+        if row["format"] != "pdf":
+            raise KGECError(
+                "Only papers from a PDF can be joined or split here. In other formats, "
+                "change the paragraphs in your own file."
+            )
+
+    def join(self, paper, paragraph, following, expected_revision, following_revision):
+        """Move a later paragraph's text to the end of this one."""
+
+        def prepare(db, row, state):
+            self._rebuilt(row)
+            first = self._current(row, state, paragraph, expected_revision)
+            second = self._current(row, state, following, following_revision)
+            order = [b["id"] for b in self._layout(row, state) if b["kind"] == "prose"]
+            if not {paragraph, following} <= set(order):
+                raise KGECError("Only two body paragraphs can be joined")
+            if order.index(following) <= order.index(paragraph):
+                raise KGECError("Join a paragraph with one that comes after it")
+            # A word cut at the end of a line keeps its hyphen in the PDF.
+            cut = re.search(r"[^\W\d_]-$", first) and second[:1].islower()
+            return {
+                paragraph: self._clean(first[:-1] + second if cut else f"{first} {second}"),
+                following: "",
+            }
+
+        self._change(
+            paper,
+            prepare,
+            {paragraph: f"joined with {following}", following: f"joined into {paragraph}"},
+        )
+        return self.paragraph(paper, paragraph)
+
+    def split(self, paper, paragraph, first, second, expected_revision):
+        """Cut one paragraph in two. The two halves must hold exactly its saved text."""
+        first, second = one_line(self._clean(first)), one_line(self._clean(second))
+        origin = {}
+
+        def prepare(db, row, state):
+            self._rebuilt(row)
+            text = self._current(row, state, paragraph, expected_revision)
+            if "".join((first + second).split()) != "".join(text.split()):
+                raise KGECError("Save your changes before you split this paragraph")
+            if len(self._layout(row, state)) >= 2 * MAX_PARAGRAPHS:
+                raise KGECError("This paper has too many paragraphs")
+            used = [
+                int(key.rpartition("+")[2])
+                for key in state
+                if key.rpartition("+")[0] == paragraph
+            ]
+            new = f"{paragraph}+{max(used, default=0) + 1}"
+            origin.clear()
+            origin.update(
+                {paragraph: f"split with {new}", new: f"split from {paragraph}"}
+            )
+            return {paragraph: first, new: second}
+
+        self._change(paper, prepare, origin)
+        return {**self.paragraph(paper, paragraph), "new_paragraph": [*origin][1]}
+
     # Writing language
 
     @staticmethod
@@ -607,8 +741,9 @@ class Papers:
             raise KGECError(f'Use a name of up to 80 characters, not "{ORIGINAL}"')
         with self._db(write=True) as db:
             row = self._paper(db, paper)
+            head = self._head(db, paper)
             if paragraph is not None:
-                self._block(row, paragraph)
+                self._block(row, paragraph, self._state(db, paper, head))
             used = [
                 r["name"]
                 for r in db.execute("SELECT name FROM pins WHERE paper=?", (paper,))
@@ -617,7 +752,6 @@ class Papers:
                 raise KGECError("That name is already pinned. Pins never change.")
             if len(used) >= MAX_PINS:
                 raise KGECError(f"The limit is {MAX_PINS} pinned versions")
-            head = self._head(db, paper)
             db.execute(
                 "INSERT INTO pins VALUES(?,?,?,?,?)",
                 (paper, name, head, paragraph, now()),
@@ -642,6 +776,56 @@ class Papers:
             raise KGECError("Revision not found")
         return revision, None
 
+    @staticmethod
+    def _together(db, paper, target, source, then, state):
+        """Paragraphs to restore with this one, so that a join or split loses no text."""
+        links = {}
+        for r in db.execute(
+            "SELECT paragraph, origin FROM revisions WHERE paper=? "
+            "AND (origin LIKE 'joined %' OR origin LIKE 'split %')",
+            (paper,),
+        ):
+            other = JOINED.fullmatch(r["origin"])[1]
+            links.setdefault(r["paragraph"], set()).add(other)
+            links.setdefault(other, set()).add(r["paragraph"])
+        group, queue = {target}, [target]
+        while queue:
+            for key in links.get(queue.pop(), set()) - group:
+                group.add(key)
+                queue.append(key)
+
+        def shown(version):
+            return {k for k in group if version.get(k, (source.get(k, ""),))[0]}
+
+        return {target} if shown(then) == shown(state) else group
+
+    def compare(self, paper, pin, other=None):
+        """List paragraphs that differ between a pin and another pin or the saved text."""
+        with self._db() as db:
+            row = self._paper(db, paper)
+            sides = []
+            for name in (pin, other):
+                seq = (
+                    self._head(db, paper)
+                    if name is None
+                    else self._version(db, paper, name, None)[0]
+                )
+                sides.append(self._layout(row, self._state(db, paper, seq)))
+        old, new = ({b["id"]: b["text"] for b in side} for side in sides)
+        order = [b["id"] for b in json.loads(row["blocks"])]
+        place = {key: i for i, key in enumerate(order)}
+        keys = sorted(old.keys() | new.keys(), key=lambda k: place[k.partition("+")[0]])
+        return {
+            "paper": paper,
+            "before": pin,
+            "after": other,
+            "changes": [
+                {"paragraph": k, "before": old.get(k, ""), "after": new.get(k, "")}
+                for k in keys
+                if old.get(k) != new.get(k)
+            ],
+        }
+
     def restore(self, paper, pin=None, revision=None, paragraph=None):
         """Bring earlier text back as new revisions. Nothing in the history is lost."""
         found = {}
@@ -652,15 +836,22 @@ class Papers:
             if only and paragraph and only != paragraph:
                 raise KGECError("That pin holds a different paragraph")
             target = paragraph or only
-            if target:
-                self._block(row, target, editable=True)
-            source = {b["id"]: b["text"] for b in json.loads(row["blocks"])}
+            blocks = {b["id"]: b for b in json.loads(row["blocks"])}
+            source = {k: b["text"] for k, b in blocks.items()}
             then = self._state(db, paper, seq)
+            targets = None
+            if target:
+                root = blocks.get(target.partition("+")[0])
+                if root is None or not (target in source or target in state):
+                    raise KGECError("Paragraph not found")
+                if not self._editable(root):
+                    raise KGECError(f"A {root['kind']} block cannot be edited here")
+                targets = self._together(db, paper, target, source, then, state)
             found.update(before=self._head(db, paper), version=seq)
             result = {}
             for key, (text, _) in state.items():
-                old = then[key][0] if key in then else source[key]
-                if text != old and target in (None, key):
+                old = then[key][0] if key in then else source.get(key, "")
+                if text != old and (targets is None or key in targets):
                     result[key] = old
             return result
 
@@ -690,12 +881,16 @@ class Papers:
             if only:
                 raise KGECError("That pin holds one paragraph. Pin the whole paper.")
             state = self._state(db, paper, seq)
+        edits = {k: text for k, (text, _) in state.items() if text}
+        blocks = json.loads(row["blocks"])
+        if row["format"] == "pdf":
+            blocks = self._layout(row, state)
         fmt = (fmt or exports(row["format"])[0]).lower().lstrip(".")
         data = isolated(
             "render",
             row["source"],
-            blocks=json.loads(row["blocks"]),
-            edits={k: text for k, (text, _) in state.items()},
+            blocks=blocks,
+            edits=edits,
             fmt=fmt,
         )
         slug = re.sub(r"[^a-z0-9]+", "-", row["title"].lower()).strip("-")[:60]
@@ -722,12 +917,13 @@ class Papers:
             "sha256": digest(data),
             "approval": APPROVAL,
             "independently_reviewed": False,
-            "edited_paragraphs": len(state),
+            "edited_paragraphs": len(edits),
         }
         if row["format"] == "pdf":
             result["note"] = (
                 "Rebuilt from the PDF's text. The original layout and figures are not "
-                "included, and tables and equations are plain text."
+                "included, and tables and equations are plain text. Page numbers and "
+                "repeated page headers are left out."
             )
         return result
 

@@ -27,7 +27,7 @@ kgec-mcp = "kgec.service:main"
 include = ["kgec*"]
 
 [tool.setuptools.package-data]
-kgec = ["workspace.html", "workspace.css", "workspace.js"]
+kgec = ["workspace.html", "workspace.css", "workspace.js", "editor.html", "editor.css", "editor.js"]
 
 [project.optional-dependencies]
 neural = ["onnxruntime==1.23.2", "tokenizers==0.22.1"]

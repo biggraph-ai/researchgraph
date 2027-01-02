@@ -24,21 +24,29 @@ def _heading(text):
     return one_line(text.splitlines()[0].strip("# ") if text else "").rstrip(".:")
 
 
-def _wording(history, original):
-    """Trace one paragraph: 'ai', 'mixed', 'author' or None for the original text."""
-    seen = {original: None}
-    state = None
-    for text, origin in history:
+def _wordings(rows, blocks):
+    """Trace each paragraph: 'ai', 'mixed', 'author' or None for the original text."""
+    state = dict.fromkeys(blocks)
+    seen = {key: {text: None} for key, text in blocks.items()}
+    for key, text, origin in rows:
+        past = seen.setdefault(key, {})
+        change = re.fullmatch(r"(joined with|joined into|split with|split from) (\S+)", origin)
         if origin == ACCEPTED:
-            state = "ai"
+            now = "ai"
         elif origin == EDITED:
-            state = "mixed"
+            now = "mixed"
         elif origin.startswith("restored from"):
-            state = seen.get(text)
+            now = past.get(text)
+        elif change and change[1] == "joined with":
+            both = {state.get(key), state.get(change[2])}
+            now = both.pop() if len(both) == 1 else "mixed" if both & {"ai", "mixed"} else "author"
+        elif change:
+            # Both halves of a split keep the wording's origin.
+            now = state.get(change[2]) if change[1] == "split from" else state.get(key)
         else:
             # Editing AI wording by hand does not remove the AI's part in it.
-            state = "mixed" if state in {"ai", "mixed"} else "author"
-        seen[text] = state
+            now = "mixed" if state.get(key) in {"ai", "mixed"} else "author"
+        state[key] = past[text] = now
     return state
 
 
@@ -48,19 +56,22 @@ def statement(papers, paper, system=""):
     with papers._db() as db:
         row = papers._paper(db, paper)
         papers._verify(db, row)
-        history = {}
-        for r in db.execute(
-            "SELECT paragraph, text, origin FROM revisions WHERE paper=? ORDER BY seq",
-            (paper,),
-        ):
-            history.setdefault(r["paragraph"], []).append((r["text"], r["origin"]))
+        rows = [
+            tuple(r)
+            for r in db.execute(
+                "SELECT paragraph, text, origin FROM revisions WHERE paper=? ORDER BY seq",
+                (paper,),
+            )
+        ]
+        blocks = papers._layout(row, papers._state(db, paper, len(rows)))
+    wording = _wordings(rows, {b["id"]: b["text"] for b in json.loads(row["blocks"])})
     counts = {"ai": 0, "mixed": 0, "author": 0}
     sections = []
     section = None
-    for block in json.loads(row["blocks"]):
+    for block in blocks:
         if block["kind"] == "section":
             section = _heading(block["text"])
-        kind = _wording(history.get(block["id"], ()), block["text"])
+        kind = wording[block["id"]]
         if kind:
             counts[kind] += 1
         if kind in {"ai", "mixed"} and section and section not in sections:
@@ -101,8 +112,8 @@ def statement(papers, paper, system=""):
 def _text(papers, db, row):
     state = papers._state(db, row["id"], papers._head(db, row["id"]))
     spans = [
-        (b["id"], one_line(state.get(b["id"], (b["text"], 0))[0]))
-        for b in json.loads(row["blocks"])
+        (b["id"], one_line(b["text"]))
+        for b in papers._layout(row, state)
         if b["kind"] == "prose"
     ]
     # Keep paragraphs apart only by blank lines, so passages can be placed again.

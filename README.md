@@ -583,7 +583,7 @@ The zero-argument `pangram_preflight` tool returns size, variant and hash. To au
 
 ## MCP paper service
 
-`kgec-mcp` offers paragraph editing to a platform that already signs its users in, such as an agent host. Each user gets a private paper store. An agent can read, check and suggest text over MCP. New text is saved only when the author accepts it on a review page, or through the web API.
+`kgec-mcp` offers paragraph editing to a platform that already signs its users in, such as an agent host. Each user gets a private paper store. An agent can read, check and suggest text over MCP. New text is saved only when the author saves or accepts it on the editing page or a review page, or through the web API.
 
 ```sh
 uv sync --locked --extra service
@@ -605,7 +605,8 @@ mcpServers:
 
 | MCP tool | What it does |
 | --- | --- |
-| `paper_create`, `paper_list`, `paper_outline` | Start a paper with an upload link, find it, list its paragraphs, pins and pending suggestions |
+| `paper_create`, `paper_list`, `paper_outline` | Start a paper with a link to its editing page, find it, list its paragraphs, pins and pending suggestions |
+| `editor_link` | Get a new link to one paper's editing page |
 | `paragraph_get`, `paragraph_check` | Read a paragraph and its history, get feedback on a draft |
 | `paragraph_suggest` | Propose text and get a review link. Nothing is saved yet |
 | `version_pin`, `version_restore` | Name a version that never changes, bring one back as new revisions |
@@ -614,7 +615,15 @@ mcpServers:
 | `ai_use_statement`, `detector_report_link` | Draft an AI-use disclosure, get a page where the author can request a Pangram report |
 | `paper_export` | Build the saved paper or a pinned version and get a download link |
 
-The web API takes the same headers and a JSON object at `POST /api/<operation>`. It has every tool above plus the author's own actions: `paragraph_save` (with `expected_revision`, so a stale page cannot overwrite newer text), `suggestion_decide`, `language_set`, `style_set` and `paper_delete`. Call these only for an action the signed-in author took.
+The web API takes the same headers and a JSON object at `POST /api/<operation>`. It has every tool above plus the author's own actions: `paragraph_save` (with `expected_revision`, so a stale page cannot overwrite newer text), `paragraph_join`, `paragraph_split`, `suggestion_decide`, `language_set`, `style_set` and `paper_delete`. `paper_document`, `version_compare` and `suggestion_get` are reads for a page. Call these only for an action the signed-in author took.
+
+**Editing page.** The author uploads a file, clicks a paragraph, edits it with feedback beside it, and presses Save. The page also shows an agent's pending suggestions, marks sentences that came from an AI suggestion, pins, compares and restores versions, and exports the paper. Each link works for 24 hours and acts for its user, so treat it like a password. A link from `paper_create` or `editor_link` with a paper opens that paper only. The platform can call `POST /api/editor_link` without a paper to open all of the user's papers, including creating and deleting them. To try the page on your own computer, print such a link at start:
+
+```sh
+KGEC_SERVICE_KEY="$(openssl rand -hex 32)" kgec-mcp --data /tmp/kgec-try --local-author me
+```
+
+**Paragraphs from a PDF.** KGEC finds headings and page numbers, and joins a paragraph that continues in the next column or on the next page. It joins only when the sentence is clearly unfinished, so some breaks stay. The author can join or split paragraphs on the page. Each join or split is a revision, so pins and restore include it. Other formats keep the paragraphs of the source file.
 
 **Writing language.** Each paper can turn on Clear, a small set of rules for plain research prose. It is off by default, and nothing below applies until the author turns it on. The author turns it on and approves a term list on a setup page (`language_setup` returns the link) or through `language_set`. The agent reads the rules with `language_guide`.
 
