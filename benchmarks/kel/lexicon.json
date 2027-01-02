@@ -1,0 +1,543 @@
+{
+ "roles": [
+  "to",
+  "from",
+  "with",
+  "in",
+  "on",
+  "at",
+  "under",
+  "during",
+  "for"
+ ],
+ "kinds": {
+  "pump": "a",
+  "valve": "a",
+  "tank": "a",
+  "coolant": "a",
+  "controller": "a",
+  "operating mode": "an",
+  "pressure sensor": "a",
+  "report": "a",
+  "method": "a",
+  "dataset": "a",
+  "model": "a",
+  "optimizer": "an",
+  "ablation": "an",
+  "amplifier": "an",
+  "voltage regulator": "a",
+  "circuit board": "a",
+  "load": "a",
+  "beam": "a",
+  "steel grade": "a",
+  "support": "a",
+  "load case": "a",
+  "router": "a",
+  "link": "a",
+  "server": "a",
+  "protocol": "a",
+  "robot arm": "a",
+  "gripper": "a",
+  "camera": "a",
+  "workpiece": "a",
+  "standard": "a",
+  "alarm": "an"
+ },
+ "dimensions": {
+  "flow": {
+   "units": [
+    "L/min",
+    "m³/h"
+   ],
+   "differences": [
+    "L/min",
+    "m³/h"
+   ]
+  },
+  "pressure": {
+   "units": [
+    "kPa",
+    "MPa",
+    "bar"
+   ],
+   "differences": [
+    "kPa",
+    "MPa",
+    "bar"
+   ]
+  },
+  "fraction": {
+   "units": [
+    "%"
+   ],
+   "differences": [
+    "percentage points"
+   ]
+  },
+  "time": {
+   "units": [
+    "µs",
+    "ms",
+    "s",
+    "h"
+   ],
+   "differences": [
+    "µs",
+    "ms",
+    "s",
+    "h"
+   ]
+  },
+  "temperature": {
+   "units": [
+    "°C",
+    "K"
+   ],
+   "differences": [
+    "K"
+   ]
+  },
+  "voltage": {
+   "units": [
+    "mV",
+    "V"
+   ],
+   "differences": [
+    "mV",
+    "V"
+   ]
+  },
+  "current": {
+   "units": [
+    "mA",
+    "A"
+   ],
+   "differences": [
+    "mA",
+    "A"
+   ]
+  },
+  "length": {
+   "units": [
+    "µm",
+    "mm",
+    "m"
+   ],
+   "differences": [
+    "µm",
+    "mm",
+    "m"
+   ]
+  },
+  "mass": {
+   "units": [
+    "g",
+    "kg"
+   ],
+   "differences": [
+    "g",
+    "kg"
+   ]
+  },
+  "count": {
+   "units": [
+    "layers",
+    "parameters",
+    "trials"
+   ],
+   "differences": [
+    "layers",
+    "parameters",
+    "trials"
+   ]
+  },
+  "gain": {
+   "units": [
+    "dB"
+   ],
+   "differences": [
+    "dB"
+   ]
+  },
+  "rate": {
+   "units": [
+    "Mbit/s",
+    "Gbit/s"
+   ],
+   "differences": [
+    "Mbit/s",
+    "Gbit/s"
+   ]
+  }
+ },
+ "attributes": {
+  "flow rate": {
+   "article": "a",
+   "dimension": "flow",
+   "roles": [
+    "in",
+    "at"
+   ]
+  },
+  "outlet pressure": {
+   "article": "an",
+   "dimension": "pressure",
+   "roles": [
+    "in",
+    "at"
+   ]
+  },
+  "temperature": {
+   "article": "a",
+   "dimension": "temperature",
+   "roles": [
+    "in",
+    "at"
+   ]
+  },
+  "error rate": {
+   "article": "an",
+   "dimension": "fraction",
+   "roles": [
+    "with",
+    "on"
+   ]
+  },
+  "accuracy": {
+   "article": "an",
+   "dimension": "fraction",
+   "roles": [
+    "with",
+    "on"
+   ]
+  },
+  "training time": {
+   "article": "a",
+   "dimension": "time",
+   "roles": [
+    "with",
+    "on"
+   ]
+  },
+  "depth": {
+   "article": "a",
+   "dimension": "count",
+   "roles": []
+  },
+  "size": {
+   "article": "a",
+   "dimension": "count",
+   "roles": []
+  },
+  "gain": {
+   "article": "a",
+   "dimension": "gain",
+   "roles": [
+    "at"
+   ]
+  },
+  "supply voltage": {
+   "article": "a",
+   "dimension": "voltage",
+   "roles": [
+    "in"
+   ]
+  },
+  "output current": {
+   "article": "an",
+   "dimension": "current",
+   "roles": [
+    "at",
+    "in"
+   ]
+  },
+  "deflection": {
+   "article": "a",
+   "dimension": "length",
+   "roles": [
+    "under"
+   ]
+  },
+  "span": {
+   "article": "a",
+   "dimension": "length",
+   "roles": []
+  },
+  "yield strength": {
+   "article": "a",
+   "dimension": "pressure",
+   "roles": [
+    "at"
+   ]
+  },
+  "latency": {
+   "article": "a",
+   "dimension": "time",
+   "roles": [
+    "under",
+    "during"
+   ]
+  },
+  "throughput": {
+   "article": "a",
+   "dimension": "rate",
+   "roles": [
+    "under",
+    "during"
+   ]
+  },
+  "payload": {
+   "article": "a",
+   "dimension": "mass",
+   "roles": [
+    "in"
+   ]
+  },
+  "position error": {
+   "article": "a",
+   "dimension": "length",
+   "roles": [
+    "with",
+    "during"
+   ]
+  },
+  "response time": {
+   "article": "a",
+   "dimension": "time",
+   "roles": [
+    "in",
+    "at"
+   ]
+  }
+ },
+ "verbs": {
+  "supply": {
+   "third": "supplies",
+   "subjects": [
+    "pump",
+    "tank",
+    "voltage regulator"
+   ],
+   "objects": null,
+   "roles": [
+    "to",
+    "from",
+    "in"
+   ]
+  },
+  "open": {
+   "third": "opens",
+   "subjects": [
+    "controller"
+   ],
+   "objects": [
+    "valve",
+    "gripper"
+   ],
+   "roles": [
+    "in",
+    "during"
+   ]
+  },
+  "close": {
+   "third": "closes",
+   "subjects": [
+    "controller"
+   ],
+   "objects": [
+    "valve",
+    "gripper"
+   ],
+   "roles": [
+    "in",
+    "during"
+   ]
+  },
+  "monitor": {
+   "third": "monitors",
+   "subjects": [
+    "pressure sensor",
+    "camera",
+    "controller"
+   ],
+   "objects": null,
+   "roles": [
+    "in",
+    "during"
+   ]
+  },
+  "activate": {
+   "third": "activates",
+   "subjects": [
+    "controller",
+    "pressure sensor"
+   ],
+   "objects": [
+    "alarm",
+    "operating mode",
+    "pump"
+   ],
+   "roles": [
+    "in",
+    "during"
+   ]
+  },
+  "outperform": {
+   "third": "outperforms",
+   "subjects": [
+    "method",
+    "model"
+   ],
+   "objects": [
+    "method",
+    "model"
+   ],
+   "roles": [
+    "on",
+    "with"
+   ]
+  },
+  "use": {
+   "third": "uses",
+   "subjects": [
+    "method",
+    "model",
+    "router",
+    "server"
+   ],
+   "objects": null,
+   "roles": [
+    "on",
+    "for"
+   ]
+  },
+  "omit": {
+   "third": "omits",
+   "subjects": [
+    "ablation"
+   ],
+   "objects": null,
+   "roles": [
+    "from"
+   ]
+  },
+  "drive": {
+   "third": "drives",
+   "subjects": [
+    "amplifier",
+    "voltage regulator"
+   ],
+   "objects": [
+    "load"
+   ],
+   "roles": [
+    "in",
+    "at"
+   ]
+  },
+  "contain": {
+   "third": "contains",
+   "subjects": [
+    "circuit board",
+    "tank"
+   ],
+   "objects": null,
+   "roles": []
+  },
+  "carry": {
+   "third": "carries",
+   "subjects": [
+    "beam",
+    "support",
+    "robot arm"
+   ],
+   "objects": [
+    "load",
+    "workpiece",
+    "load case"
+   ],
+   "roles": [
+    "to",
+    "from",
+    "with"
+   ]
+  },
+  "connect": {
+   "third": "connects",
+   "subjects": [
+    "link"
+   ],
+   "objects": [
+    "router",
+    "server"
+   ],
+   "roles": [
+    "to"
+   ]
+  },
+  "forward": {
+   "third": "forwards",
+   "subjects": [
+    "router"
+   ],
+   "objects": null,
+   "roles": [
+    "to",
+    "under"
+   ]
+  },
+  "move": {
+   "third": "moves",
+   "subjects": [
+    "robot arm"
+   ],
+   "objects": [
+    "workpiece"
+   ],
+   "roles": [
+    "to",
+    "from",
+    "with"
+   ]
+  },
+  "satisfy": {
+   "third": "satisfies",
+   "subjects": null,
+   "objects": [
+    "standard"
+   ],
+   "roles": [
+    "under",
+    "during"
+   ]
+  }
+ },
+ "states": {
+  "closed": [
+   "valve",
+   "gripper"
+  ],
+  "open": [
+   "valve",
+   "gripper"
+  ],
+  "active": [
+   "pump",
+   "alarm",
+   "operating mode",
+   "controller",
+   "link"
+  ],
+  "faulty": null,
+  "stable": [
+   "controller",
+   "amplifier"
+  ],
+  "overloaded": [
+   "beam",
+   "support",
+   "link",
+   "server"
+  ]
+ }
+}

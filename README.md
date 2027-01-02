@@ -653,6 +653,17 @@ The rules also ask for a mix of sentence lengths: four sentences in a row with n
 
 Nothing is sent to a model, a detector or any other service, except a Pangram report that the author agrees to. Serve it over HTTPS. PyMuPDF is licensed under AGPL or a commercial license; settle which one applies before offering this as a hosted service.
 
+## KEL: one text for each meaning record
+
+`kgec/kel.py` is an experimental language for engineering statements. `render` turns a checked record into its only text, and `parse` turns that text back into the same record. Neither uses a model. Every mention of an entity carries its identifier, as in `the pump P1`, so nothing depends on working out what "it" or "the pump" refers to. Text outside the language is refused with a named reason.
+
+```
+python -m kgec.kel render benchmarks/kel/lexicon.json record.json
+python benchmarks/kel/run.py
+```
+
+No other part of KGEC uses it yet, and it does not extract records from prose. The round trip shows that a text says what its record says. It does not show that the record matches its source. See `benchmarks/kel/README.md` for the benchmark and its limits.
+
 ## Measured author voice and fidelity
 
 * Feature distances (sentence and word lengths, selected function words, punctuation) are descriptive, not a target or proof. Human blinded assessments remain decisive. Generate randomized pairs and store the key separately. Record 1–5 voice and fidelity ratings from real reviewers using `ratings`; missing ratings stay null.
