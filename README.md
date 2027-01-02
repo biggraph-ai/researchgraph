@@ -591,6 +591,8 @@ export KGEC_SERVICE_KEY="$(openssl rand -hex 32)"
 kgec-mcp --data /private/kgec-papers --public-url https://kgec.example.com
 ```
 
+To deploy it as a BigGraph AI agent, follow [deploy/README.md](deploy/README.md).
+
 The platform's server connects to `/mcp` (streamable HTTP) with two headers. Never send the key to a browser: whoever holds it can act as any user.
 
 ```yaml

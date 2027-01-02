@@ -1,0 +1,25 @@
+# Public address for authors' review, editing and download links.
+# Only /l/ is public. /mcp and /api stay on this computer for the platform.
+# Copy it to conf/biggraph-runtimes/papers.biggraph.ai.conf and set the two certificate paths.
+server {
+    listen 443 ssl;
+    server_name papers.biggraph.ai;
+    ssl_certificate "C:/path/to/_.biggraph.ai-crt.pem";
+    ssl_certificate_key "C:/path/to/_.biggraph.ai-key.pem";
+
+    # These addresses let their holder open a paper, so they are not logged.
+    access_log off;
+
+    location /l/ {
+        proxy_pass http://127.0.0.1:8790;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 180s;
+        client_max_body_size 25M;
+    }
+
+    location / {
+        return 404;
+    }
+}
