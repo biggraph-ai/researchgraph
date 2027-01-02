@@ -1,0 +1,756 @@
+[
+ {
+  "id": "text-01",
+  "level": "text",
+  "code": "pronoun",
+  "base": "fluid-1",
+  "old": "The pump P1 shall have",
+  "new": "It shall have"
+ },
+ {
+  "id": "text-02",
+  "level": "text",
+  "code": "pronoun",
+  "base": "fluid-2",
+  "old": "close the valve V2",
+  "new": "close it"
+ },
+ {
+  "id": "text-03",
+  "level": "text",
+  "code": "pronoun",
+  "base": "ml-1",
+  "old": "The method M1 has a lower",
+  "new": "This has a lower"
+ },
+ {
+  "id": "text-04",
+  "level": "text",
+  "code": "bare-reference",
+  "base": "fluid-1",
+  "old": "The pump P1 shall have",
+  "new": "The pump shall have"
+ },
+ {
+  "id": "text-05",
+  "level": "text",
+  "code": "bare-reference",
+  "base": "fluid-3",
+  "old": "than the pump P2 by",
+  "new": "than the pump by"
+ },
+ {
+  "id": "text-06",
+  "level": "text",
+  "code": "bare-reference",
+  "base": "network-1",
+  "old": "to the router N2",
+  "new": "to the router"
+ },
+ {
+  "id": "text-07",
+  "level": "text",
+  "code": "bare-reference",
+  "base": "robot-1",
+  "old": "with the gripper G1. The",
+  "new": "with the gripper. The"
+ },
+ {
+  "id": "text-08",
+  "level": "text",
+  "code": "undeclared-entity",
+  "base": "fluid-1",
+  "old": "to the tank T1",
+  "new": "to the tank T2"
+ },
+ {
+  "id": "text-09",
+  "level": "text",
+  "code": "undeclared-entity",
+  "base": "ml-1",
+  "old": "the report R1",
+  "new": "the report R9"
+ },
+ {
+  "id": "text-10",
+  "level": "text",
+  "code": "undeclared-entity",
+  "base": "ml-3",
+  "old": "O1 is an optimizer. ",
+  "new": ""
+ },
+ {
+  "id": "text-11",
+  "level": "text",
+  "code": "kind-mismatch",
+  "base": "fluid-1",
+  "old": "from the valve V1",
+  "new": "from the tank V1"
+ },
+ {
+  "id": "text-12",
+  "level": "text",
+  "code": "kind-mismatch",
+  "base": "ml-2",
+  "old": "on the dataset D2",
+  "new": "on the model D2"
+ },
+ {
+  "id": "text-13",
+  "level": "text",
+  "code": "kind-mismatch",
+  "base": "structure-2",
+  "old": "under the load case Q2",
+  "new": "under the load Q2"
+ },
+ {
+  "id": "text-14",
+  "level": "text",
+  "code": "duplicate-entity",
+  "base": "fluid-2",
+  "old": "V2 is a valve.",
+  "new": "V1 is a valve."
+ },
+ {
+  "id": "text-15",
+  "level": "text",
+  "code": "duplicate-entity",
+  "base": "ml-2",
+  "old": "D2 is a dataset.",
+  "new": "D2 is a dataset. D2 is a dataset."
+ },
+ {
+  "id": "text-16",
+  "level": "text",
+  "code": "ambiguous-modal",
+  "base": "fluid-4",
+  "old": "might not be active",
+  "new": "may not be active"
+ },
+ {
+  "id": "text-17",
+  "level": "text",
+  "code": "ambiguous-modal",
+  "base": "network-4",
+  "old": "might use",
+  "new": "may not use"
+ },
+ {
+  "id": "text-18",
+  "level": "text",
+  "code": "quantifier-scope",
+  "base": "fluid-4",
+  "old": "Every pump shall have",
+  "new": "Every pump might have"
+ },
+ {
+  "id": "text-19",
+  "level": "text",
+  "code": "quantifier-scope",
+  "base": "power-4",
+  "old": "Every circuit board shall satisfy",
+  "new": "Every circuit board shall not satisfy"
+ },
+ {
+  "id": "text-20",
+  "level": "text",
+  "code": "quantifier-scope",
+  "base": "network-4",
+  "old": "No server uses",
+  "new": "Every server does not use"
+ },
+ {
+  "id": "text-21",
+  "level": "text",
+  "code": "quantifier-scope",
+  "base": "structure-4",
+  "old": "then every support is faulty",
+  "new": "then every support is not faulty"
+ },
+ {
+  "id": "text-22",
+  "level": "text",
+  "code": "unit-mismatch",
+  "base": "fluid-1",
+  "old": "12.5 L/min",
+  "new": "12.5 kPa"
+ },
+ {
+  "id": "text-23",
+  "level": "text",
+  "code": "unit-mismatch",
+  "base": "ml-1",
+  "old": "1.5 percentage points",
+  "new": "1.5 %"
+ },
+ {
+  "id": "text-24",
+  "level": "text",
+  "code": "unit-mismatch",
+  "base": "network-1",
+  "old": "40 ms",
+  "new": "40 mm"
+ },
+ {
+  "id": "text-25",
+  "level": "text",
+  "code": "unit-mismatch",
+  "base": "structure-1",
+  "old": "355 MPa",
+  "new": "355 m"
+ },
+ {
+  "id": "text-26",
+  "level": "text",
+  "code": "number-form",
+  "base": "ml-1",
+  "old": "3.20 %",
+  "new": "03.20 %"
+ },
+ {
+  "id": "text-27",
+  "level": "text",
+  "code": "number-form",
+  "base": "power-1",
+  "old": "-3.5 dB",
+  "new": "−3.5 dB"
+ },
+ {
+  "id": "text-28",
+  "level": "text",
+  "code": "number-form",
+  "base": "ml-4",
+  "old": "1000000 parameters",
+  "new": "1,000,000 parameters"
+ },
+ {
+  "id": "text-29",
+  "level": "text",
+  "code": "number-form",
+  "base": "structure-1",
+  "old": "12 mm",
+  "new": "1.2e1 mm"
+ },
+ {
+  "id": "text-30",
+  "level": "text",
+  "code": "empty-range",
+  "base": "fluid-4",
+  "old": "between 200 and 450",
+  "new": "between 450 and 200"
+ },
+ {
+  "id": "text-31",
+  "level": "text",
+  "code": "empty-range",
+  "base": "network-1",
+  "old": "between 1.5 and 2.0",
+  "new": "between 1.5 and 1.50"
+ },
+ {
+  "id": "text-32",
+  "level": "text",
+  "code": "empty-range",
+  "base": "ml-4",
+  "old": "4.2 ± 0.3",
+  "new": "4.2 ± -0.3"
+ },
+ {
+  "id": "text-33",
+  "level": "text",
+  "code": "negated-bound",
+  "base": "power-3",
+  "old": "shall have a supply voltage",
+  "new": "shall not have a supply voltage"
+ },
+ {
+  "id": "text-34",
+  "level": "text",
+  "code": "negated-bound",
+  "base": "structure-1",
+  "old": "B1 has a span",
+  "new": "B1 does not have a span"
+ },
+ {
+  "id": "text-35",
+  "level": "text",
+  "code": "negated-bound",
+  "base": "ml-1",
+  "old": "M1 has a lower error rate than",
+  "new": "M1 does not have a lower error rate than"
+ },
+ {
+  "id": "text-36",
+  "level": "text",
+  "code": "vague-term",
+  "base": "structure-1",
+  "old": "of 6.00 m",
+  "new": "of approximately 6.00 m"
+ },
+ {
+  "id": "text-37",
+  "level": "text",
+  "code": "vague-term",
+  "base": "fluid-4",
+  "old": "Every pump",
+  "new": "Some pumps"
+ },
+ {
+  "id": "text-38",
+  "level": "text",
+  "code": "vague-term",
+  "base": "network-4",
+  "old": "No server",
+  "new": "Most servers"
+ },
+ {
+  "id": "text-39",
+  "level": "text",
+  "code": "vague-term",
+  "base": "ml-1",
+  "old": "has a lower error",
+  "new": "has a significantly lower error"
+ },
+ {
+  "id": "text-40",
+  "level": "text",
+  "code": "disjunction",
+  "base": "fluid-2",
+  "old": "is open and the pressure",
+  "new": "is open or the pressure"
+ },
+ {
+  "id": "text-41",
+  "level": "text",
+  "code": "disjunction",
+  "base": "ml-2",
+  "old": "on the dataset D2",
+  "new": "on the dataset D2 or the dataset D1"
+ },
+ {
+  "id": "text-42",
+  "level": "text",
+  "code": "frame",
+  "base": "fluid-1",
+  "old": "The pump P1 supplies the coolant F1 to",
+  "new": "The pump P1 supplies to"
+ },
+ {
+  "id": "text-43",
+  "level": "text",
+  "code": "frame",
+  "base": "ml-2",
+  "old": "on the dataset D2",
+  "new": "to the dataset D2"
+ },
+ {
+  "id": "text-44",
+  "level": "text",
+  "code": "frame",
+  "base": "robot-1",
+  "old": "from the support H1 with",
+  "new": "from the support H1 from the support H1 with"
+ },
+ {
+  "id": "text-45",
+  "level": "text",
+  "code": "frame",
+  "base": "fluid-2",
+  "old": "shall close the valve V2",
+  "new": "shall close the pressure sensor S1"
+ },
+ {
+  "id": "text-46",
+  "level": "text",
+  "code": "frame",
+  "base": "structure-3",
+  "old": "shall not be overloaded",
+  "new": "shall not be stable"
+ },
+ {
+  "id": "text-47",
+  "level": "text",
+  "code": "role-order",
+  "base": "fluid-1",
+  "old": "to the tank T1 from the valve V1",
+  "new": "from the valve V1 to the tank T1"
+ },
+ {
+  "id": "text-48",
+  "level": "text",
+  "code": "role-order",
+  "base": "ml-2",
+  "old": "with the optimizer O1 on the dataset D1",
+  "new": "on the dataset D1 with the optimizer O1"
+ },
+ {
+  "id": "text-49",
+  "level": "text",
+  "code": "unknown-term",
+  "base": "fluid-1",
+  "old": "supplies the coolant",
+  "new": "pumps the coolant"
+ },
+ {
+  "id": "text-50",
+  "level": "text",
+  "code": "unknown-term",
+  "base": "fluid-1",
+  "old": "a flow rate",
+  "new": "a mass flow"
+ },
+ {
+  "id": "text-51",
+  "level": "text",
+  "code": "unknown-term",
+  "base": "power-3",
+  "old": "is not stable",
+  "new": "is not noisy"
+ },
+ {
+  "id": "text-52",
+  "level": "text",
+  "code": "not-canonical",
+  "base": "fluid-1",
+  "old": "shall have a flow rate",
+  "new": "shall have an flow rate"
+ },
+ {
+  "id": "text-53",
+  "level": "text",
+  "code": "not-canonical",
+  "base": "fluid-1",
+  "old": "12.5 L/min",
+  "new": "12.5  L/min"
+ },
+ {
+  "id": "text-54",
+  "level": "text",
+  "code": "not-canonical",
+  "base": "fluid-2",
+  "old": ", then the controller C1 shall close",
+  "new": " then the controller C1 shall close"
+ },
+ {
+  "id": "text-55",
+  "level": "text",
+  "code": "syntax",
+  "base": "fluid-2",
+  "old": "If the valve V1 is open",
+  "new": "When the valve V1 is open"
+ },
+ {
+  "id": "text-56",
+  "level": "text",
+  "code": "syntax",
+  "base": "fluid-3",
+  "old": "by 3.0 L/min in the operating mode M1",
+  "new": "in the operating mode M1 by 3.0 L/min"
+ },
+ {
+  "id": "text-57",
+  "level": "text",
+  "code": "syntax",
+  "base": "structure-1",
+  "old": "The steel grade K1 has",
+  "new": "The steel grade K1, which is new, has"
+ },
+ {
+  "id": "text-58",
+  "level": "text",
+  "code": "syntax",
+  "base": "robot-3",
+  "old": "The robot arm J1 may have",
+  "new": "The robot arm J1 shall may have"
+ },
+ {
+  "id": "text-59",
+  "level": "text",
+  "code": "syntax",
+  "base": "fluid-1",
+  "old": "L/min.",
+  "new": "L/min"
+ },
+ {
+  "id": "text-60",
+  "level": "text",
+  "code": "self-comparison",
+  "base": "fluid-3",
+  "old": "than the pump P2 by",
+  "new": "than the pump P1 by"
+ },
+ {
+  "id": "record-01",
+  "level": "record",
+  "code": "undeclared-entity",
+  "base": "fluid-1",
+  "path": [
+   "statements",
+   0,
+   "then",
+   "roles",
+   "to"
+  ],
+  "value": "T7"
+ },
+ {
+  "id": "record-02",
+  "level": "record",
+  "code": "duplicate-entity",
+  "base": "fluid-2",
+  "path": [
+   "entities",
+   2,
+   "id"
+  ],
+  "value": "V1"
+ },
+ {
+  "id": "record-03",
+  "level": "record",
+  "code": "unknown-term",
+  "base": "fluid-1",
+  "path": [
+   "entities",
+   0,
+   "kind"
+  ],
+  "value": "compressor"
+ },
+ {
+  "id": "record-04",
+  "level": "record",
+  "code": "unknown-term",
+  "base": "fluid-1",
+  "path": [
+   "statements",
+   0,
+   "then",
+   "verb"
+  ],
+  "value": "pump"
+ },
+ {
+  "id": "record-05",
+  "level": "record",
+  "code": "unit-mismatch",
+  "base": "network-1",
+  "path": [
+   "statements",
+   1,
+   "then",
+   "quantity",
+   "unit"
+  ],
+  "value": "kg"
+ },
+ {
+  "id": "record-06",
+  "level": "record",
+  "code": "number-form",
+  "base": "ml-1",
+  "path": [
+   "statements",
+   0,
+   "then",
+   "quantity",
+   "values"
+  ],
+  "value": [
+   "three"
+  ]
+ },
+ {
+  "id": "record-07",
+  "level": "record",
+  "code": "empty-range",
+  "base": "network-1",
+  "path": [
+   "statements",
+   2,
+   "then",
+   "quantity",
+   "values"
+  ],
+  "value": [
+   "2.0",
+   "1.5"
+  ]
+ },
+ {
+  "id": "record-08",
+  "level": "record",
+  "code": "empty-range",
+  "base": "fluid-4",
+  "path": [
+   "statements",
+   0,
+   "then",
+   "quantity",
+   "values"
+  ],
+  "value": [
+   "200"
+  ]
+ },
+ {
+  "id": "record-09",
+  "level": "record",
+  "code": "negated-bound",
+  "base": "fluid-1",
+  "path": [
+   "statements",
+   1,
+   "then",
+   "negative"
+  ],
+  "value": true
+ },
+ {
+  "id": "record-10",
+  "level": "record",
+  "code": "ambiguous-modal",
+  "base": "ml-4",
+  "path": [
+   "statements",
+   1,
+   "then",
+   "negative"
+  ],
+  "value": true
+ },
+ {
+  "id": "record-11",
+  "level": "record",
+  "code": "quantifier-scope",
+  "base": "fluid-4",
+  "path": [
+   "statements",
+   1,
+   "then",
+   "negative"
+  ],
+  "value": true
+ },
+ {
+  "id": "record-12",
+  "level": "record",
+  "code": "self-comparison",
+  "base": "fluid-3",
+  "path": [
+   "statements",
+   0,
+   "then",
+   "object"
+  ],
+  "value": "P1"
+ },
+ {
+  "id": "record-13",
+  "level": "record",
+  "code": "frame",
+  "base": "fluid-1",
+  "path": [
+   "statements",
+   0,
+   "then",
+   "roles"
+  ],
+  "value": {
+   "under": "T1"
+  }
+ },
+ {
+  "id": "record-14",
+  "level": "record",
+  "code": "frame",
+  "base": "ml-1",
+  "path": [
+   "statements",
+   0,
+   "sources"
+  ],
+  "value": [
+   "R1",
+   "R1"
+  ]
+ },
+ {
+  "id": "record-15",
+  "level": "record",
+  "code": "frame",
+  "base": "fluid-2",
+  "path": [
+   "statements",
+   0,
+   "when",
+   0,
+   "mode"
+  ],
+  "value": "shall"
+ },
+ {
+  "id": "record-16",
+  "level": "record",
+  "code": "schema",
+  "base": "fluid-1",
+  "path": [
+   "statements",
+   0,
+   "then",
+   "confidence"
+  ],
+  "value": 0.9
+ },
+ {
+  "id": "record-17",
+  "level": "record",
+  "code": "schema",
+  "base": "fluid-1",
+  "path": [
+   "statements",
+   0,
+   "then",
+   "mode"
+  ],
+  "value": "should"
+ },
+ {
+  "id": "record-18",
+  "level": "record",
+  "code": "schema",
+  "base": "fluid-1",
+  "path": [
+   "statements",
+   1,
+   "then",
+   "quantity",
+   "values"
+  ],
+  "value": [
+   12.5
+  ]
+ },
+ {
+  "id": "record-19",
+  "level": "record",
+  "code": "schema",
+  "base": "fluid-1",
+  "path": [
+   "entities",
+   0,
+   "id"
+  ],
+  "value": "pump one"
+ },
+ {
+  "id": "record-20",
+  "level": "record",
+  "code": "schema",
+  "base": "fluid-1",
+  "path": [
+   "statements"
+  ],
+  "value": []
+ }
+]

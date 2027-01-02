@@ -1,0 +1,27 @@
+# The sentences of KEL, before the meaning checks. run.py reads this file and counts derivations.
+# Words in quotes are literal. Names in capitals come from the lexicon or from a pattern:
+#   ID      [A-Z][A-Za-z]*[0-9]+        NUMBER  -?(0|[1-9][0-9]*)(\.[0-9]+)?
+#   KIND, ATTRIBUTE, STATE, UNIT, ROLE, BASE and THIRD (verb forms)  from the lexicon
+# An empty alternative is written as empty. The first letter of a statement is a capital.
+# A text is: declarations, a blank line, statements. One space separates sentences.
+
+declaration = ID "is" ARTICLE KIND "."
+statement   = clause sources "." | "if" clause conditions "," "then" clause sources "."
+conditions  = empty | "and" clause conditions
+sources     = empty | "according" "to" ref moresources
+moresources = empty | "and" ref moresources
+clause      = subject be STATE | subject have measure roles | subject have compare roles | subject act ref roles
+subject     = ref | "every" KIND | "no" KIND
+ref         = "the" KIND ID
+be          = "is" | "is" "not" | modal "be" | negmodal "not" "be"
+have        = "has" | "does" "not" "have" | modal "have" | negmodal "not" "have"
+act         = THIRD | "does" "not" BASE | modal BASE | negmodal "not" BASE
+modal       = "shall" | "may" | "might"
+negmodal    = "shall" | "might"
+measure     = ARTICLE ATTRIBUTE "of" quantity
+compare     = "a" direction ATTRIBUTE "than" ref margin
+direction   = "higher" | "lower"
+margin      = empty | "by" quantity
+quantity    = NUMBER UNIT | bound NUMBER UNIT | "between" NUMBER "and" NUMBER UNIT | NUMBER "±" NUMBER UNIT
+bound       = "at" "most" | "at" "least" | "less" "than" | "more" "than"
+roles       = empty | ROLE ref roles

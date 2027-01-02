@@ -1,0 +1,1645 @@
+[
+ {
+  "id": "fluid-1",
+  "entities": [
+   {
+    "id": "P1",
+    "kind": "pump"
+   },
+   {
+    "id": "V1",
+    "kind": "valve"
+   },
+   {
+    "id": "T1",
+    "kind": "tank"
+   },
+   {
+    "id": "F1",
+    "kind": "coolant"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "relate",
+     "subject": "P1",
+     "verb": "supply",
+     "object": "F1",
+     "roles": {
+      "to": "T1",
+      "from": "V1"
+     },
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "measure",
+     "subject": "P1",
+     "attribute": "flow rate",
+     "quantity": {
+      "bound": "ge",
+      "values": [
+       "12.5"
+      ],
+      "unit": "L/min"
+     },
+     "roles": {},
+     "mode": "shall",
+     "negative": false
+    },
+    "sources": []
+   }
+  ],
+  "text": "P1 is a pump. V1 is a valve. T1 is a tank. F1 is a coolant.\n\nThe pump P1 supplies the coolant F1 to the tank T1 from the valve V1. The pump P1 shall have a flow rate of at least 12.5 L/min."
+ },
+ {
+  "id": "fluid-2",
+  "entities": [
+   {
+    "id": "C1",
+    "kind": "controller"
+   },
+   {
+    "id": "V1",
+    "kind": "valve"
+   },
+   {
+    "id": "V2",
+    "kind": "valve"
+   },
+   {
+    "id": "S1",
+    "kind": "pressure sensor"
+   }
+  ],
+  "statements": [
+   {
+    "when": [
+     {
+      "type": "state",
+      "subject": "V1",
+      "state": "open",
+      "mode": "fact",
+      "negative": false
+     },
+     {
+      "type": "state",
+      "subject": "S1",
+      "state": "faulty",
+      "mode": "fact",
+      "negative": false
+     }
+    ],
+    "then": {
+     "type": "relate",
+     "subject": "C1",
+     "verb": "close",
+     "object": "V2",
+     "roles": {},
+     "mode": "shall",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [
+     {
+      "type": "state",
+      "subject": "S1",
+      "state": "faulty",
+      "mode": "fact",
+      "negative": false
+     }
+    ],
+    "then": {
+     "type": "relate",
+     "subject": "C1",
+     "verb": "open",
+     "object": "V1",
+     "roles": {},
+     "mode": "shall",
+     "negative": true
+    },
+    "sources": []
+   }
+  ],
+  "text": "C1 is a controller. V1 is a valve. V2 is a valve. S1 is a pressure sensor.\n\nIf the valve V1 is open and the pressure sensor S1 is faulty, then the controller C1 shall close the valve V2. If the pressure sensor S1 is faulty, then the controller C1 shall not open the valve V1."
+ },
+ {
+  "id": "fluid-3",
+  "entities": [
+   {
+    "id": "P1",
+    "kind": "pump"
+   },
+   {
+    "id": "P2",
+    "kind": "pump"
+   },
+   {
+    "id": "M1",
+    "kind": "operating mode"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "compare",
+     "subject": "P1",
+     "attribute": "flow rate",
+     "direction": "higher",
+     "object": "P2",
+     "margin": {
+      "bound": "eq",
+      "values": [
+       "3.0"
+      ],
+      "unit": "L/min"
+     },
+     "roles": {
+      "in": "M1"
+     },
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "compare",
+     "subject": "P2",
+     "attribute": "outlet pressure",
+     "direction": "higher",
+     "object": "P1",
+     "margin": null,
+     "roles": {},
+     "mode": "fact",
+     "negative": true
+    },
+    "sources": []
+   }
+  ],
+  "text": "P1 is a pump. P2 is a pump. M1 is an operating mode.\n\nThe pump P1 has a higher flow rate than the pump P2 by 3.0 L/min in the operating mode M1. The pump P2 does not have a higher outlet pressure than the pump P1."
+ },
+ {
+  "id": "fluid-4",
+  "entities": [
+   {
+    "id": "P1",
+    "kind": "pump"
+   },
+   {
+    "id": "R1",
+    "kind": "report"
+   },
+   {
+    "id": "R2",
+    "kind": "report"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "measure",
+     "subject": {
+      "every": "pump"
+     },
+     "attribute": "outlet pressure",
+     "quantity": {
+      "bound": "between",
+      "values": [
+       "200",
+       "450"
+      ],
+      "unit": "kPa"
+     },
+     "roles": {},
+     "mode": "shall",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "state",
+     "subject": {
+      "no": "pump"
+     },
+     "state": "faulty",
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": [
+     "R1",
+     "R2"
+    ]
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "state",
+     "subject": "P1",
+     "state": "active",
+     "mode": "might",
+     "negative": true
+    },
+    "sources": []
+   }
+  ],
+  "text": "P1 is a pump. R1 is a report. R2 is a report.\n\nEvery pump shall have an outlet pressure of between 200 and 450 kPa. No pump is faulty according to the report R1 and the report R2. The pump P1 might not be active."
+ },
+ {
+  "id": "ml-1",
+  "entities": [
+   {
+    "id": "M1",
+    "kind": "method"
+   },
+   {
+    "id": "M2",
+    "kind": "method"
+   },
+   {
+    "id": "D1",
+    "kind": "dataset"
+   },
+   {
+    "id": "R1",
+    "kind": "report"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "measure",
+     "subject": "M1",
+     "attribute": "error rate",
+     "quantity": {
+      "bound": "eq",
+      "values": [
+       "3.20"
+      ],
+      "unit": "%"
+     },
+     "roles": {
+      "on": "D1"
+     },
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": [
+     "R1"
+    ]
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "compare",
+     "subject": "M1",
+     "attribute": "error rate",
+     "direction": "lower",
+     "object": "M2",
+     "margin": {
+      "bound": "ge",
+      "values": [
+       "1.5"
+      ],
+      "unit": "percentage points"
+     },
+     "roles": {
+      "on": "D1"
+     },
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   }
+  ],
+  "text": "M1 is a method. M2 is a method. D1 is a dataset. R1 is a report.\n\nThe method M1 has an error rate of 3.20 % on the dataset D1 according to the report R1. The method M1 has a lower error rate than the method M2 by at least 1.5 percentage points on the dataset D1."
+ },
+ {
+  "id": "ml-2",
+  "entities": [
+   {
+    "id": "N1",
+    "kind": "model"
+   },
+   {
+    "id": "N2",
+    "kind": "model"
+   },
+   {
+    "id": "D1",
+    "kind": "dataset"
+   },
+   {
+    "id": "D2",
+    "kind": "dataset"
+   },
+   {
+    "id": "O1",
+    "kind": "optimizer"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "relate",
+     "subject": "N1",
+     "verb": "outperform",
+     "object": "N2",
+     "roles": {
+      "with": "O1",
+      "on": "D1"
+     },
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "relate",
+     "subject": "N1",
+     "verb": "outperform",
+     "object": "N2",
+     "roles": {
+      "on": "D2"
+     },
+     "mode": "fact",
+     "negative": true
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "measure",
+     "subject": "N1",
+     "attribute": "depth",
+     "quantity": {
+      "bound": "eq",
+      "values": [
+       "12"
+      ],
+      "unit": "layers"
+     },
+     "roles": {},
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   }
+  ],
+  "text": "N1 is a model. N2 is a model. D1 is a dataset. D2 is a dataset. O1 is an optimizer.\n\nThe model N1 outperforms the model N2 with the optimizer O1 on the dataset D1. The model N1 does not outperform the model N2 on the dataset D2. The model N1 has a depth of 12 layers."
+ },
+ {
+  "id": "ml-3",
+  "entities": [
+   {
+    "id": "A1",
+    "kind": "ablation"
+   },
+   {
+    "id": "N1",
+    "kind": "model"
+   },
+   {
+    "id": "O1",
+    "kind": "optimizer"
+   },
+   {
+    "id": "D1",
+    "kind": "dataset"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "relate",
+     "subject": "A1",
+     "verb": "omit",
+     "object": "O1",
+     "roles": {
+      "from": "N1"
+     },
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [
+     {
+      "type": "relate",
+      "subject": "A1",
+      "verb": "omit",
+      "object": "O1",
+      "roles": {},
+      "mode": "fact",
+      "negative": false
+     }
+    ],
+    "then": {
+     "type": "measure",
+     "subject": "N1",
+     "attribute": "accuracy",
+     "quantity": {
+      "bound": "lt",
+      "values": [
+       "80"
+      ],
+      "unit": "%"
+     },
+     "roles": {
+      "on": "D1"
+     },
+     "mode": "might",
+     "negative": false
+    },
+    "sources": []
+   }
+  ],
+  "text": "A1 is an ablation. N1 is a model. O1 is an optimizer. D1 is a dataset.\n\nThe ablation A1 omits the optimizer O1 from the model N1. If the ablation A1 omits the optimizer O1, then the model N1 might have an accuracy of less than 80 % on the dataset D1."
+ },
+ {
+  "id": "ml-4",
+  "entities": [
+   {
+    "id": "M1",
+    "kind": "method"
+   },
+   {
+    "id": "N1",
+    "kind": "model"
+   },
+   {
+    "id": "D1",
+    "kind": "dataset"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "measure",
+     "subject": "M1",
+     "attribute": "training time",
+     "quantity": {
+      "bound": "pm",
+      "values": [
+       "4.2",
+       "0.3"
+      ],
+      "unit": "h"
+     },
+     "roles": {
+      "with": "N1",
+      "on": "D1"
+     },
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "relate",
+     "subject": "M1",
+     "verb": "use",
+     "object": "N1",
+     "roles": {
+      "for": "D1"
+     },
+     "mode": "may",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "measure",
+     "subject": "N1",
+     "attribute": "size",
+     "quantity": {
+      "bound": "gt",
+      "values": [
+       "1000000"
+      ],
+      "unit": "parameters"
+     },
+     "roles": {},
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   }
+  ],
+  "text": "M1 is a method. N1 is a model. D1 is a dataset.\n\nThe method M1 has a training time of 4.2 ± 0.3 h with the model N1 on the dataset D1. The method M1 may use the model N1 for the dataset D1. The model N1 has a size of more than 1000000 parameters."
+ },
+ {
+  "id": "power-1",
+  "entities": [
+   {
+    "id": "A1",
+    "kind": "amplifier"
+   },
+   {
+    "id": "L1",
+    "kind": "load"
+   },
+   {
+    "id": "B1",
+    "kind": "circuit board"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "relate",
+     "subject": "B1",
+     "verb": "contain",
+     "object": "A1",
+     "roles": {},
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "relate",
+     "subject": "A1",
+     "verb": "drive",
+     "object": "L1",
+     "roles": {},
+     "mode": "shall",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "measure",
+     "subject": "A1",
+     "attribute": "gain",
+     "quantity": {
+      "bound": "ge",
+      "values": [
+       "-3.5"
+      ],
+      "unit": "dB"
+     },
+     "roles": {},
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   }
+  ],
+  "text": "A1 is an amplifier. L1 is a load. B1 is a circuit board.\n\nThe circuit board B1 contains the amplifier A1. The amplifier A1 shall drive the load L1. The amplifier A1 has a gain of at least -3.5 dB."
+ },
+ {
+  "id": "power-2",
+  "entities": [
+   {
+    "id": "U1",
+    "kind": "voltage regulator"
+   },
+   {
+    "id": "U2",
+    "kind": "voltage regulator"
+   },
+   {
+    "id": "L1",
+    "kind": "load"
+   },
+   {
+    "id": "M1",
+    "kind": "operating mode"
+   }
+  ],
+  "statements": [
+   {
+    "when": [
+     {
+      "type": "state",
+      "subject": "U1",
+      "state": "faulty",
+      "mode": "fact",
+      "negative": false
+     }
+    ],
+    "then": {
+     "type": "relate",
+     "subject": "U2",
+     "verb": "drive",
+     "object": "L1",
+     "roles": {
+      "in": "M1"
+     },
+     "mode": "shall",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "compare",
+     "subject": "U1",
+     "attribute": "output current",
+     "direction": "lower",
+     "object": "U2",
+     "margin": {
+      "bound": "le",
+      "values": [
+       "250"
+      ],
+      "unit": "mA"
+     },
+     "roles": {
+      "in": "M1"
+     },
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   }
+  ],
+  "text": "U1 is a voltage regulator. U2 is a voltage regulator. L1 is a load. M1 is an operating mode.\n\nIf the voltage regulator U1 is faulty, then the voltage regulator U2 shall drive the load L1 in the operating mode M1. The voltage regulator U1 has a lower output current than the voltage regulator U2 by at most 250 mA in the operating mode M1."
+ },
+ {
+  "id": "power-3",
+  "entities": [
+   {
+    "id": "A1",
+    "kind": "amplifier"
+   },
+   {
+    "id": "A2",
+    "kind": "amplifier"
+   },
+   {
+    "id": "R1",
+    "kind": "report"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "state",
+     "subject": "A1",
+     "state": "stable",
+     "mode": "fact",
+     "negative": true
+    },
+    "sources": [
+     "R1"
+    ]
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "compare",
+     "subject": "A2",
+     "attribute": "gain",
+     "direction": "higher",
+     "object": "A1",
+     "margin": null,
+     "roles": {},
+     "mode": "may",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "measure",
+     "subject": "A2",
+     "attribute": "supply voltage",
+     "quantity": {
+      "bound": "le",
+      "values": [
+       "5.0"
+      ],
+      "unit": "V"
+     },
+     "roles": {},
+     "mode": "shall",
+     "negative": false
+    },
+    "sources": []
+   }
+  ],
+  "text": "A1 is an amplifier. A2 is an amplifier. R1 is a report.\n\nThe amplifier A1 is not stable according to the report R1. The amplifier A2 may have a higher gain than the amplifier A1. The amplifier A2 shall have a supply voltage of at most 5.0 V."
+ },
+ {
+  "id": "power-4",
+  "entities": [
+   {
+    "id": "B1",
+    "kind": "circuit board"
+   },
+   {
+    "id": "G1",
+    "kind": "standard"
+   },
+   {
+    "id": "U1",
+    "kind": "voltage regulator"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "relate",
+     "subject": {
+      "every": "circuit board"
+     },
+     "verb": "satisfy",
+     "object": "G1",
+     "roles": {},
+     "mode": "shall",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [
+     {
+      "type": "state",
+      "subject": "B1",
+      "state": "faulty",
+      "mode": "fact",
+      "negative": false
+     }
+    ],
+    "then": {
+     "type": "relate",
+     "subject": {
+      "no": "voltage regulator"
+     },
+     "verb": "satisfy",
+     "object": "G1",
+     "roles": {},
+     "mode": "shall",
+     "negative": false
+    },
+    "sources": []
+   }
+  ],
+  "text": "B1 is a circuit board. G1 is a standard. U1 is a voltage regulator.\n\nEvery circuit board shall satisfy the standard G1. If the circuit board B1 is faulty, then no voltage regulator shall satisfy the standard G1."
+ },
+ {
+  "id": "structure-1",
+  "entities": [
+   {
+    "id": "B1",
+    "kind": "beam"
+   },
+   {
+    "id": "K1",
+    "kind": "steel grade"
+   },
+   {
+    "id": "Q1",
+    "kind": "load case"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "measure",
+     "subject": "B1",
+     "attribute": "deflection",
+     "quantity": {
+      "bound": "le",
+      "values": [
+       "12"
+      ],
+      "unit": "mm"
+     },
+     "roles": {
+      "under": "Q1"
+     },
+     "mode": "shall",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "measure",
+     "subject": "K1",
+     "attribute": "yield strength",
+     "quantity": {
+      "bound": "eq",
+      "values": [
+       "355"
+      ],
+      "unit": "MPa"
+     },
+     "roles": {},
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "measure",
+     "subject": "B1",
+     "attribute": "span",
+     "quantity": {
+      "bound": "eq",
+      "values": [
+       "6.00"
+      ],
+      "unit": "m"
+     },
+     "roles": {},
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   }
+  ],
+  "text": "B1 is a beam. K1 is a steel grade. Q1 is a load case.\n\nThe beam B1 shall have a deflection of at most 12 mm under the load case Q1. The steel grade K1 has a yield strength of 355 MPa. The beam B1 has a span of 6.00 m."
+ },
+ {
+  "id": "structure-2",
+  "entities": [
+   {
+    "id": "B1",
+    "kind": "beam"
+   },
+   {
+    "id": "B2",
+    "kind": "beam"
+   },
+   {
+    "id": "H1",
+    "kind": "support"
+   },
+   {
+    "id": "Q1",
+    "kind": "load case"
+   },
+   {
+    "id": "Q2",
+    "kind": "load case"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "compare",
+     "subject": "B1",
+     "attribute": "deflection",
+     "direction": "lower",
+     "object": "B2",
+     "margin": null,
+     "roles": {
+      "under": "Q2"
+     },
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "relate",
+     "subject": "H1",
+     "verb": "carry",
+     "object": "Q1",
+     "roles": {
+      "from": "B1"
+     },
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [
+     {
+      "type": "relate",
+      "subject": "H1",
+      "verb": "carry",
+      "object": "Q1",
+      "roles": {},
+      "mode": "fact",
+      "negative": false
+     },
+     {
+      "type": "relate",
+      "subject": "H1",
+      "verb": "carry",
+      "object": "Q2",
+      "roles": {},
+      "mode": "fact",
+      "negative": false
+     }
+    ],
+    "then": {
+     "type": "state",
+     "subject": "H1",
+     "state": "overloaded",
+     "mode": "might",
+     "negative": false
+    },
+    "sources": []
+   }
+  ],
+  "text": "B1 is a beam. B2 is a beam. H1 is a support. Q1 is a load case. Q2 is a load case.\n\nThe beam B1 has a lower deflection than the beam B2 under the load case Q2. The support H1 carries the load case Q1 from the beam B1. If the support H1 carries the load case Q1 and the support H1 carries the load case Q2, then the support H1 might be overloaded."
+ },
+ {
+  "id": "structure-3",
+  "entities": [
+   {
+    "id": "B1",
+    "kind": "beam"
+   },
+   {
+    "id": "G1",
+    "kind": "standard"
+   },
+   {
+    "id": "Q1",
+    "kind": "load case"
+   },
+   {
+    "id": "R1",
+    "kind": "report"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "relate",
+     "subject": "B1",
+     "verb": "satisfy",
+     "object": "G1",
+     "roles": {
+      "under": "Q1"
+     },
+     "mode": "fact",
+     "negative": true
+    },
+    "sources": [
+     "R1"
+    ]
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "state",
+     "subject": "B1",
+     "state": "overloaded",
+     "mode": "shall",
+     "negative": true
+    },
+    "sources": []
+   }
+  ],
+  "text": "B1 is a beam. G1 is a standard. Q1 is a load case. R1 is a report.\n\nThe beam B1 does not satisfy the standard G1 under the load case Q1 according to the report R1. The beam B1 shall not be overloaded."
+ },
+ {
+  "id": "structure-4",
+  "entities": [
+   {
+    "id": "H1",
+    "kind": "support"
+   },
+   {
+    "id": "H2",
+    "kind": "support"
+   },
+   {
+    "id": "L1",
+    "kind": "load"
+   }
+  ],
+  "statements": [
+   {
+    "when": [
+     {
+      "type": "state",
+      "subject": "H2",
+      "state": "overloaded",
+      "mode": "fact",
+      "negative": false
+     },
+     {
+      "type": "state",
+      "subject": "H1",
+      "state": "faulty",
+      "mode": "fact",
+      "negative": true
+     }
+    ],
+    "then": {
+     "type": "relate",
+     "subject": "H1",
+     "verb": "carry",
+     "object": "L1",
+     "roles": {},
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [
+     {
+      "type": "state",
+      "subject": "H1",
+      "state": "faulty",
+      "mode": "fact",
+      "negative": false
+     }
+    ],
+    "then": {
+     "type": "state",
+     "subject": {
+      "every": "support"
+     },
+     "state": "faulty",
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   }
+  ],
+  "text": "H1 is a support. H2 is a support. L1 is a load.\n\nIf the support H2 is overloaded and the support H1 is not faulty, then the support H1 carries the load L1. If the support H1 is faulty, then every support is faulty."
+ },
+ {
+  "id": "network-1",
+  "entities": [
+   {
+    "id": "N1",
+    "kind": "router"
+   },
+   {
+    "id": "N2",
+    "kind": "router"
+   },
+   {
+    "id": "E1",
+    "kind": "link"
+   },
+   {
+    "id": "W1",
+    "kind": "load case"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "relate",
+     "subject": "E1",
+     "verb": "connect",
+     "object": "N1",
+     "roles": {
+      "to": "N2"
+     },
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "measure",
+     "subject": "E1",
+     "attribute": "latency",
+     "quantity": {
+      "bound": "lt",
+      "values": [
+       "40"
+      ],
+      "unit": "ms"
+     },
+     "roles": {
+      "under": "W1"
+     },
+     "mode": "shall",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "measure",
+     "subject": "E1",
+     "attribute": "throughput",
+     "quantity": {
+      "bound": "between",
+      "values": [
+       "1.5",
+       "2.0"
+      ],
+      "unit": "Gbit/s"
+     },
+     "roles": {},
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   }
+  ],
+  "text": "N1 is a router. N2 is a router. E1 is a link. W1 is a load case.\n\nThe link E1 connects the router N1 to the router N2. The link E1 shall have a latency of less than 40 ms under the load case W1. The link E1 has a throughput of between 1.5 and 2.0 Gbit/s."
+ },
+ {
+  "id": "network-2",
+  "entities": [
+   {
+    "id": "N1",
+    "kind": "router"
+   },
+   {
+    "id": "X1",
+    "kind": "server"
+   },
+   {
+    "id": "X2",
+    "kind": "server"
+   },
+   {
+    "id": "Y1",
+    "kind": "protocol"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "relate",
+     "subject": "N1",
+     "verb": "use",
+     "object": "Y1",
+     "roles": {},
+     "mode": "shall",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [
+     {
+      "type": "state",
+      "subject": "X1",
+      "state": "overloaded",
+      "mode": "fact",
+      "negative": false
+     }
+    ],
+    "then": {
+     "type": "relate",
+     "subject": "N1",
+     "verb": "forward",
+     "object": "Y1",
+     "roles": {
+      "to": "X2"
+     },
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   }
+  ],
+  "text": "N1 is a router. X1 is a server. X2 is a server. Y1 is a protocol.\n\nThe router N1 shall use the protocol Y1. If the server X1 is overloaded, then the router N1 forwards the protocol Y1 to the server X2."
+ },
+ {
+  "id": "network-3",
+  "entities": [
+   {
+    "id": "E1",
+    "kind": "link"
+   },
+   {
+    "id": "E2",
+    "kind": "link"
+   },
+   {
+    "id": "R1",
+    "kind": "report"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "compare",
+     "subject": "E1",
+     "attribute": "latency",
+     "direction": "higher",
+     "object": "E2",
+     "margin": {
+      "bound": "pm",
+      "values": [
+       "2.5",
+       "0.5"
+      ],
+      "unit": "ms"
+     },
+     "roles": {},
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": [
+     "R1"
+    ]
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "state",
+     "subject": "E2",
+     "state": "active",
+     "mode": "may",
+     "negative": false
+    },
+    "sources": []
+   }
+  ],
+  "text": "E1 is a link. E2 is a link. R1 is a report.\n\nThe link E1 has a higher latency than the link E2 by 2.5 ± 0.5 ms according to the report R1. The link E2 may be active."
+ },
+ {
+  "id": "network-4",
+  "entities": [
+   {
+    "id": "X1",
+    "kind": "server"
+   },
+   {
+    "id": "Y1",
+    "kind": "protocol"
+   },
+   {
+    "id": "Y2",
+    "kind": "protocol"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "relate",
+     "subject": "X1",
+     "verb": "use",
+     "object": "Y1",
+     "roles": {},
+     "mode": "fact",
+     "negative": true
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "relate",
+     "subject": "X1",
+     "verb": "use",
+     "object": "Y2",
+     "roles": {},
+     "mode": "might",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "relate",
+     "subject": {
+      "no": "server"
+     },
+     "verb": "use",
+     "object": "Y1",
+     "roles": {},
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   }
+  ],
+  "text": "X1 is a server. Y1 is a protocol. Y2 is a protocol.\n\nThe server X1 does not use the protocol Y1. The server X1 might use the protocol Y2. No server uses the protocol Y1."
+ },
+ {
+  "id": "robot-1",
+  "entities": [
+   {
+    "id": "J1",
+    "kind": "robot arm"
+   },
+   {
+    "id": "G1",
+    "kind": "gripper"
+   },
+   {
+    "id": "O1",
+    "kind": "workpiece"
+   },
+   {
+    "id": "H1",
+    "kind": "support"
+   },
+   {
+    "id": "H2",
+    "kind": "support"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "relate",
+     "subject": "J1",
+     "verb": "move",
+     "object": "O1",
+     "roles": {
+      "to": "H2",
+      "from": "H1",
+      "with": "G1"
+     },
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "measure",
+     "subject": "J1",
+     "attribute": "position error",
+     "quantity": {
+      "bound": "pm",
+      "values": [
+       "0.00",
+       "0.05"
+      ],
+      "unit": "mm"
+     },
+     "roles": {
+      "with": "G1"
+     },
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   }
+  ],
+  "text": "J1 is a robot arm. G1 is a gripper. O1 is a workpiece. H1 is a support. H2 is a support.\n\nThe robot arm J1 moves the workpiece O1 to the support H2 from the support H1 with the gripper G1. The robot arm J1 has a position error of 0.00 ± 0.05 mm with the gripper G1."
+ },
+ {
+  "id": "robot-2",
+  "entities": [
+   {
+    "id": "C1",
+    "kind": "controller"
+   },
+   {
+    "id": "G1",
+    "kind": "gripper"
+   },
+   {
+    "id": "K1",
+    "kind": "camera"
+   },
+   {
+    "id": "O1",
+    "kind": "workpiece"
+   },
+   {
+    "id": "M1",
+    "kind": "operating mode"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "relate",
+     "subject": "K1",
+     "verb": "monitor",
+     "object": "O1",
+     "roles": {
+      "during": "M1"
+     },
+     "mode": "shall",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [
+     {
+      "type": "relate",
+      "subject": "K1",
+      "verb": "monitor",
+      "object": "O1",
+      "roles": {},
+      "mode": "fact",
+      "negative": true
+     }
+    ],
+    "then": {
+     "type": "relate",
+     "subject": "C1",
+     "verb": "open",
+     "object": "G1",
+     "roles": {
+      "during": "M1"
+     },
+     "mode": "shall",
+     "negative": true
+    },
+    "sources": []
+   }
+  ],
+  "text": "C1 is a controller. G1 is a gripper. K1 is a camera. O1 is a workpiece. M1 is an operating mode.\n\nThe camera K1 shall monitor the workpiece O1 during the operating mode M1. If the camera K1 does not monitor the workpiece O1, then the controller C1 shall not open the gripper G1 during the operating mode M1."
+ },
+ {
+  "id": "robot-3",
+  "entities": [
+   {
+    "id": "J1",
+    "kind": "robot arm"
+   },
+   {
+    "id": "J2",
+    "kind": "robot arm"
+   },
+   {
+    "id": "M1",
+    "kind": "operating mode"
+   }
+  ],
+  "statements": [
+   {
+    "when": [],
+    "then": {
+     "type": "measure",
+     "subject": "J1",
+     "attribute": "payload",
+     "quantity": {
+      "bound": "le",
+      "values": [
+       "5"
+      ],
+      "unit": "kg"
+     },
+     "roles": {
+      "in": "M1"
+     },
+     "mode": "may",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "compare",
+     "subject": "J1",
+     "attribute": "payload",
+     "direction": "lower",
+     "object": "J2",
+     "margin": {
+      "bound": "gt",
+      "values": [
+       "2"
+      ],
+      "unit": "kg"
+     },
+     "roles": {},
+     "mode": "shall",
+     "negative": false
+    },
+    "sources": []
+   }
+  ],
+  "text": "J1 is a robot arm. J2 is a robot arm. M1 is an operating mode.\n\nThe robot arm J1 may have a payload of at most 5 kg in the operating mode M1. The robot arm J1 shall have a lower payload than the robot arm J2 by more than 2 kg."
+ },
+ {
+  "id": "robot-4",
+  "entities": [
+   {
+    "id": "C1",
+    "kind": "controller"
+   },
+   {
+    "id": "Z1",
+    "kind": "alarm"
+   },
+   {
+    "id": "J1",
+    "kind": "robot arm"
+   },
+   {
+    "id": "P10",
+    "kind": "pressure sensor"
+   }
+  ],
+  "statements": [
+   {
+    "when": [
+     {
+      "type": "measure",
+      "subject": "J1",
+      "attribute": "position error",
+      "quantity": {
+       "bound": "gt",
+       "values": [
+        "0.5"
+       ],
+       "unit": "mm"
+      },
+      "roles": {},
+      "mode": "fact",
+      "negative": false
+     }
+    ],
+    "then": {
+     "type": "relate",
+     "subject": "C1",
+     "verb": "activate",
+     "object": "Z1",
+     "roles": {},
+     "mode": "shall",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "measure",
+     "subject": "C1",
+     "attribute": "response time",
+     "quantity": {
+      "bound": "between",
+      "values": [
+       "10",
+       "20"
+      ],
+      "unit": "ms"
+     },
+     "roles": {},
+     "mode": "fact",
+     "negative": false
+    },
+    "sources": []
+   },
+   {
+    "when": [],
+    "then": {
+     "type": "relate",
+     "subject": "P10",
+     "verb": "activate",
+     "object": "Z1",
+     "roles": {},
+     "mode": "might",
+     "negative": true
+    },
+    "sources": []
+   }
+  ],
+  "text": "C1 is a controller. Z1 is an alarm. J1 is a robot arm. P10 is a pressure sensor.\n\nIf the robot arm J1 has a position error of more than 0.5 mm, then the controller C1 shall activate the alarm Z1. The controller C1 has a response time of between 10 and 20 ms. The pressure sensor P10 might not activate the alarm Z1."
+ }
+]

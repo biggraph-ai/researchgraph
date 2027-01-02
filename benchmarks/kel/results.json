@@ -1,0 +1,64 @@
+{
+ "gold": {
+  "documents": 24,
+  "statements": 58,
+  "text_matches_gold": 24,
+  "record_matches_gold": 24,
+  "one_derivation": 24,
+  "reject_cases": 80,
+  "reject_text": 60,
+  "reject_record": 20,
+  "rejected": 80,
+  "right_reason": 80,
+  "reasons": 20,
+  "text_cases_the_grammar_alone_accepts": 30,
+  "accepted_by_grammar_alone_by_reason": {
+   "duplicate-entity": 2,
+   "empty-range": 3,
+   "frame": 4,
+   "kind-mismatch": 3,
+   "negated-bound": 3,
+   "not-canonical": 1,
+   "quantifier-scope": 4,
+   "role-order": 2,
+   "self-comparison": 1,
+   "undeclared-entity": 3,
+   "unit-mismatch": 4
+  }
+ },
+ "exhaustive": {
+  "clauses_tried": 212640,
+  "conditional_texts": 10000,
+  "not_one_derivation": 0,
+  "not_recovered": 0,
+  "shared_texts": 0,
+  "single_clause_texts": 12115,
+  "texts": 22115
+ },
+ "random_lexicons": {
+  "lexicons": 20000,
+  "lexicons_rejected": 17559,
+  "not_recovered": 0,
+  "texts": 8252
+ },
+ "single_edits": {
+  "edits": 2395,
+  "rejected": 1722,
+  "valid": 673,
+  "valid_and_round_trips": 673,
+  "valid_and_text_changes": 673,
+  "hidden_without_identifiers": 35,
+  "documents_ambiguous_without_identifiers": 13,
+  "documents": 24
+ },
+ "damaged": {
+  "damaged_texts": 19980,
+  "not_reproduced": 0,
+  "rejected": 19908,
+  "same_record_as_before": 0,
+  "still_valid": 72,
+  "still_valid_by_drop": 47,
+  "still_valid_by_replace": 25
+ },
+ "ms_per_statement_round_trip": 0.068
+}
