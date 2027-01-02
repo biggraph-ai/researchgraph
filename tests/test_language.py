@@ -3,7 +3,7 @@ import unittest
 from contextlib import closing
 from unittest.mock import patch
 
-from kgec import language, papers
+from kgec import language
 from kgec.util import KGECError
 from tests.test_papers import PapersCase
 
@@ -148,11 +148,12 @@ class PaperLanguageTest(PapersCase):
     def test_store_from_the_first_release_still_opens(self):
         with closing(sqlite3.connect(self.p.path)) as db, db:
             db.executescript(
-                "DROP TABLE languages; DROP TABLE attempts; PRAGMA user_version=0;"
+                "DROP TABLE languages; DROP TABLE attempts; DROP TABLE reports; "
+                "DROP TABLE report_log; PRAGMA user_version=0;"
             )
         self.assertFalse(self.p.language(self.paper)["enabled"])
         self.assertEqual(len(self.p.list()), 1)
-        self.assertEqual(papers.VERSION, 2)
+        self.p.propose_language(self.paper, {})
 
 
 if __name__ == "__main__":

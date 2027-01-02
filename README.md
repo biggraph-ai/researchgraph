@@ -610,6 +610,7 @@ mcpServers:
 | `paragraph_suggest` | Propose text and get a review link. Nothing is saved yet |
 | `version_pin`, `version_restore` | Name a version that never changes, bring one back as new revisions |
 | `language_guide`, `language_setup` | Read the optional writing language, get a link where the author turns it on and approves terms |
+| `ai_use_statement`, `detector_report_link` | Draft an AI-use disclosure, get a page where the author can request a Pangram report |
 | `paper_export` | Build the saved paper or a pinned version and get a download link |
 
 The web API takes the same headers and a JSON object at `POST /api/<operation>`. It has every tool above plus the author's own actions: `paragraph_save` (with `expected_revision`, so a stale page cannot overwrite newer text), `suggestion_decide`, `language_set` and `paper_delete`. Call these only for an action the signed-in author took.
@@ -622,13 +623,17 @@ The rules ask for a direct author voice: "we measured", not "it was measured". T
 
 The rules are lexical patterns, so they can miss a problem or flag a good sentence. They cannot prove that the meaning is unchanged: the author still decides. They describe clear writing and are not tuned to any AI detector. Authors still need to follow their venue's rules on disclosing AI use.
 
+**AI-use statement.** `ai_use_statement` drafts a disclosure from the edit history: how many paragraphs hold AI-suggested wording, how many of those the author edited, and in which sections. Editing AI wording by hand still counts as AI-suggested. KGEC cannot see AI used elsewhere, such as in the uploaded draft or in pasted text, so the author completes and checks the statement.
+
+**Pangram report.** Off unless the service starts with `--allow-pangram-upload` and `PANGRAM_API_KEY`. `detector_report_link` returns a page where the author agrees to send the saved body text to Pangram. Each report is charged to the service's Pangram account. An unchanged text is not sent again from the same browser, and each user can request five reports a day. The result appears only in the browser that sent the paper. It is not returned by any MCP tool or API operation, and nothing in KGEC uses it to change text. An agent that can drive a browser could still open a link it was given, so do not give such tools to the same agent.
+
 **Feedback.** Changed numbers, citations, formulas and units come back as `warning`; wording questions come back as `note`. Neither blocks a save. Edits that the file format cannot hold are refused, for example a blank line inside a paragraph. Word edits must keep specially formatted words. Only body paragraphs can be edited.
 
 **Export.** An author can export alone. The file name and result say `author approved`, and `independently_reviewed` is false. This is separate from the dual approval that `kgec compile` requires. LaTeX, Markdown, text and Word papers keep their format and everything outside the edited paragraphs. A PDF is rebuilt from its text as Word, Markdown, LaTeX or text, without the original layout or figures, and its tables and equations become plain text. PDF paragraphs follow the PDF's own text blocks, so one that crosses a page or column is split.
 
-**Storage.** Each user has one SQLite file under `--data`, in a folder named by a hash of the user ID. Papers are not encrypted, so use an encrypted disk, back the folder up, and run one service per folder on a local disk. The edit history is hash-chained to find damage; it is not proof against someone who can write to the disk. Uploads are read in a separate process with time and memory limits. Review and setup links last 24 hours, upload and download links one hour. Anyone with a link can use it until then. Changing the service key cancels every link.
+**Storage.** Each user has one SQLite file under `--data`, in a folder named by a hash of the user ID. Papers are not encrypted, so use an encrypted disk, back the folder up, and run one service per folder on a local disk. The edit history is hash-chained to find damage; it is not proof against someone who can write to the disk. Uploads are read in a separate process with time and memory limits. Review, setup and report links last 24 hours, upload and download links one hour. Anyone with a link can use it until then. Changing the service key cancels every link.
 
-Nothing is sent to a model, a detector or any other service. Serve it over HTTPS. PyMuPDF is licensed under AGPL or a commercial license; settle which one applies before offering this as a hosted service.
+Nothing is sent to a model, a detector or any other service, except a Pangram report that the author agrees to. Serve it over HTTPS. PyMuPDF is licensed under AGPL or a commercial license; settle which one applies before offering this as a hosted service.
 
 ## Measured author voice and fidelity
 

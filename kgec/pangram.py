@@ -15,6 +15,10 @@ BASE = "https://text.external-api.pangram.com"
 FRACTIONS = ("fraction_ai", "fraction_ai_assisted", "fraction_human")
 
 
+class Pending(KGECError):
+    """The task is still running when the polling budget ends."""
+
+
 def identifier(value):
     if not isinstance(value, str) or not re.fullmatch(
         r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}", value
@@ -133,7 +137,7 @@ class Pangram:
                 raise KGECError("Invalid Pangram task stage")
             if self.polls < self.max_polls:
                 self.sleep(min(1, max(0, deadline - self.clock())))
-        raise KGECError(
+        raise Pending(
             "Pangram polling budget exhausted. Resume the saved task without resubmitting."
         )
 
