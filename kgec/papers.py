@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from . import language
 from .feedback import review
 from .paper_files import FORMATS, exports, isolated, one_line
 from .util import KGECError, digest, fingerprint, now
@@ -22,6 +23,7 @@ KEPT_EXPORTS = 10
 APPROVAL = "author approved"
 ORIGINAL = "original"
 USER = re.compile(r"[A-Za-z0-9_.:@-]{1,128}")
+VERSION = 2
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS papers(
   id TEXT PRIMARY KEY, title TEXT NOT NULL, created TEXT NOT NULL,
@@ -40,6 +42,12 @@ CREATE TABLE IF NOT EXISTS suggestions(
 CREATE TABLE IF NOT EXISTS exports(
   id TEXT PRIMARY KEY, paper TEXT NOT NULL, seq INTEGER NOT NULL,
   name TEXT NOT NULL, sha TEXT NOT NULL, created TEXT NOT NULL, data BLOB);
+CREATE TABLE IF NOT EXISTS languages(
+  paper TEXT PRIMARY KEY, enabled INTEGER NOT NULL, terms TEXT NOT NULL,
+  proposed TEXT);
+CREATE TABLE IF NOT EXISTS attempts(
+  paper TEXT NOT NULL, paragraph TEXT NOT NULL, failed INTEGER NOT NULL,
+  PRIMARY KEY(paper, paragraph));
 """
 
 
@@ -78,8 +86,10 @@ class Papers:
         try:
             # Deleted papers must not stay readable in free database pages.
             db.execute("PRAGMA secure_delete=ON")
-            if not db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
-                db.executescript("BEGIN IMMEDIATE;" + SCHEMA + "COMMIT;")
+            if db.execute("PRAGMA user_version").fetchone()[0] < VERSION:
+                db.executescript(
+                    f"BEGIN IMMEDIATE;{SCHEMA}PRAGMA user_version={VERSION};COMMIT;"
+                )
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             yield db
             db.execute("COMMIT")
@@ -167,6 +177,7 @@ class Papers:
         with self._db() as db:
             row = self._paper(db, paper)
             head = self._head(db, paper)
+            rules = self._rules(db, paper)
             state = self._state(db, paper, head)
             pins = [
                 dict(r)
@@ -202,6 +213,7 @@ class Papers:
             "paper": paper,
             "title": row["title"],
             "format": row["format"],
+            "language": language.NAME if rules is not None else None,
             "export_formats": list(exports(row["format"])),
             "revision": head,
             "total": len(blocks),
@@ -245,7 +257,7 @@ class Papers:
             "paper": paper,
             "paragraph": paragraph,
             "compared_with": "original" if text is None else "current",
-            "feedback": review(paragraph, before, after),
+            "feedback": self._feedback(paper, paragraph, before, after),
         }
 
     # Creating
@@ -297,7 +309,14 @@ class Papers:
     def delete(self, paper):
         with self._db(write=True) as db:
             self._paper(db, paper, ready=False)
-            for table in ("revisions", "pins", "suggestions", "exports"):
+            for table in (
+                "revisions",
+                "pins",
+                "suggestions",
+                "exports",
+                "languages",
+                "attempts",
+            ):
                 db.execute(f"DELETE FROM {table} WHERE paper=?", (paper,))
             db.execute("DELETE FROM papers WHERE id=?", (paper,))
         return {"deleted": paper}
@@ -395,24 +414,48 @@ class Papers:
             "paragraph": paragraph,
             "saved": bool(changes),
             "revision": now_at["revision"],
-            "feedback": review(paragraph, before, changes.get(paragraph, before)),
+            "feedback": self._feedback(
+                paper, paragraph, before, changes.get(paragraph, before)
+            ),
         }
 
-    def suggest(self, paper, paragraph, text, note=""):
-        """Keep proposed text beside the paper until the author decides."""
+    def suggest(self, paper, paragraph, text, note="", intended_changes=()):
+        """Keep proposed text beside the paper until the author decides.
+
+        With the writing language on, text that breaks it goes back to the agent. After
+        a few tries the author gets it anyway, with the open findings shown.
+        """
         text = self._clean(text)
         note = one_line(note)[:500]
         with self._db() as db:
             row = self._paper(db, paper)
             block = self._block(row, paragraph, editable=True)
             state = self._state(db, paper, self._head(db, paper))
+            rules = self._rules(db, paper)
         current, revision = state.get(paragraph, (block["text"], 0))
         text = self._fits(row, state, {paragraph: text})[paragraph]
         if text == current:
             raise KGECError("The suggestion is the same as the current text")
+        problems = []
+        if rules is not None:
+            problems = language.meaning(paragraph, current, text, intended_changes)
+            problems += language.check(paragraph, text, rules)
+        if problems:
+            failed = self._failed(paper, paragraph)
+            if failed < language.TRIES:
+                return {
+                    "paper": paper,
+                    "paragraph": paragraph,
+                    "status": "needs changes",
+                    "tries_left": language.TRIES - failed,
+                    "feedback": problems,
+                }
         key = "s_" + secrets.token_hex(12)
         with self._db(write=True) as db:
             self._paper(db, paper)
+            db.execute(
+                "DELETE FROM attempts WHERE paper=? AND paragraph=?", (paper, paragraph)
+            )
             db.execute(
                 "DELETE FROM suggestions WHERE paper=? AND paragraph=? "
                 "AND status='pending'",
@@ -427,8 +470,17 @@ class Papers:
             "paper": paper,
             "paragraph": paragraph,
             "status": "pending",
-            "feedback": review(paragraph, current, text),
+            "feedback": self._feedback(paper, paragraph, current, text),
         }
+
+    def _failed(self, paper, paragraph):
+        with self._db(write=True) as db:
+            self._paper(db, paper)
+            return db.execute(
+                "INSERT INTO attempts VALUES(?,?,1) ON CONFLICT(paper, paragraph) "
+                "DO UPDATE SET failed=failed+1 RETURNING failed",
+                (paper, paragraph),
+            ).fetchone()[0]
 
     def suggestion(self, key):
         with self._db() as db:
@@ -441,7 +493,9 @@ class Papers:
             "suggestion": key,
             "current": current["text"],
             "stale": current["revision"] != row["base"],
-            "feedback": review(row["paragraph"], current["text"], row["text"]),
+            "feedback": self._feedback(
+                row["paper"], row["paragraph"], current["text"], row["text"]
+            ),
         }
 
     def decide(self, key, accept, text=None):
@@ -471,6 +525,65 @@ class Papers:
             close,
         )
         return {"suggestion": key, "status": "accepted", **saved}
+
+    # Writing language
+
+    @staticmethod
+    def _rules(db, paper):
+        """The approved terms when the language is on, or None when it is off."""
+        row = db.execute(
+            "SELECT terms FROM languages WHERE paper=? AND enabled", (paper,)
+        ).fetchone()
+        return json.loads(row["terms"]) if row else None
+
+    def _feedback(self, paper, paragraph, before, after):
+        result = review(paragraph, before, after)
+        with self._db() as db:
+            rules = self._rules(db, paper)
+        if rules is not None:
+            result += language.check(paragraph, after, rules)
+        return result
+
+    def language(self, paper):
+        with self._db() as db:
+            self._paper(db, paper, ready=False)
+            row = db.execute(
+                "SELECT * FROM languages WHERE paper=?", (paper,)
+            ).fetchone()
+        terms = json.loads(row["terms"]) if row else {}
+        proposed = row and row["proposed"]
+        return {
+            "paper": paper,
+            "enabled": bool(row and row["enabled"]),
+            **language.guide(terms),
+            "proposed_terms": json.loads(proposed) if proposed else None,
+        }
+
+    def propose_language(self, paper, terms):
+        """Keep an agent's term list aside. The author decides on the setup page."""
+        proposed = json.dumps(language.parse_terms(terms))
+        with self._db(write=True) as db:
+            self._paper(db, paper, ready=False)
+            db.execute(
+                "INSERT INTO languages VALUES(?,0,'{}',?) ON CONFLICT(paper) "
+                "DO UPDATE SET proposed=excluded.proposed",
+                (paper, proposed),
+            )
+        return {"paper": paper, "proposed_terms": json.loads(proposed)}
+
+    def set_language(self, paper, enabled, terms=None):
+        """Only the author's own click or API call should reach this method."""
+        kept = None if terms is None else json.dumps(language.parse_terms(terms))
+        with self._db(write=True) as db:
+            self._paper(db, paper, ready=False)
+            db.execute(
+                "INSERT INTO languages VALUES(?,?,coalesce(?,'{}'),NULL) "
+                "ON CONFLICT(paper) DO UPDATE SET enabled=excluded.enabled, "
+                "terms=coalesce(?, terms), proposed=NULL",
+                (paper, bool(enabled), kept, kept),
+            )
+            db.execute("DELETE FROM attempts WHERE paper=?", (paper,))
+        return self.language(paper)
 
     # Versions
 
