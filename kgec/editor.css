@@ -299,6 +299,9 @@ details.skipped p {
   margin-bottom: 20px;
   font-size: 14px;
 }
+.panel > section:empty {
+  display: none;
+}
 .panel p {
   margin: 0 0 8px;
 }

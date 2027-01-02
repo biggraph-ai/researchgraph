@@ -10,10 +10,11 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from . import language
-from .feedback import review
+from .feedback import item, review
 from .paper_files import FORMATS, MAX_PARAGRAPHS, exports, isolated, one_line
 from .reports import ACCEPTED, EDITED
 from .util import KGECError, digest, fingerprint, now
+from .wording import compare_style, style
 
 MAX_UPLOAD = 20_000_000
 MAX_PAPERS = 50
@@ -25,7 +26,7 @@ APPROVAL = "author approved"
 ORIGINAL = "original"
 JOINED = re.compile(r"(?:joined|split) (?:with|into|from) (\S+)")
 USER = re.compile(r"[A-Za-z0-9_.:@-]{1,128}")
-VERSION = 3
+VERSION = 4
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS papers(
   id TEXT PRIMARY KEY, title TEXT NOT NULL, created TEXT NOT NULL,
@@ -55,6 +56,7 @@ CREATE TABLE IF NOT EXISTS reports(
   text TEXT NOT NULL, state TEXT NOT NULL, task TEXT, result TEXT,
   created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS report_log(created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS styles(paper TEXT PRIMARY KEY, agreed TEXT NOT NULL);
 """
 
 
@@ -393,6 +395,7 @@ class Papers:
                 "languages",
                 "attempts",
                 "reports",
+                "styles",
             ):
                 db.execute(f"DELETE FROM {table} WHERE paper=?", (paper,))
             db.execute("DELETE FROM papers WHERE id=?", (paper,))
@@ -683,6 +686,9 @@ class Papers:
             rules = self._rules(db, paper)
         if rules is not None:
             result += language.check(paragraph, after, rules)
+            note = compare_style(style(self), after)
+            if note:
+                result.append(item(paragraph, "note", "author_style", note))
         return result
 
     def language(self, paper):
@@ -697,6 +703,7 @@ class Papers:
             "paper": paper,
             "enabled": bool(row and row["enabled"]),
             **language.guide(terms),
+            "author_style": style(self),
             "proposed_terms": json.loads(proposed) if proposed else None,
         }
 

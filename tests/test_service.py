@@ -50,6 +50,15 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
                 "stage": cls.stage,
                 "text": cls.sent[-1],
                 **{"fraction_" + k: v for k, v in fractions.items()},
+                "windows": [
+                    {
+                        "start_index": 0,
+                        "end_index": 20,
+                        "text": cls.sent[-1][:20],
+                        "label": "AI-Generated",
+                        "confidence": "Low",
+                    }
+                ],
             }
 
         client = partial(Pangram, "fake", allowed=True, request=request)
@@ -265,14 +274,32 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
             type(self).stage = "STAGE_SUCCESS"
             page = (await author.get(link)).text
             self.assertIn("Looks AI-written: 25%", page)
+            self.assertIn("<b>AI-Generated</b>, low confidence<br>Method A used", page)
             await author.post(link, data=form)
             self.assertEqual(len(self.sent), 1, "the same text is never sent twice")
         other = await self.http("GET", link)
         self.assertNotIn("25%", other.text)
-        for tool in ("paper_outline", "ai_use_statement", "detector_report_link"):
+        for tool in ("paper_outline", "ai_use_statement", "ai_wording", "detector_report_link"):
             seen = json.dumps(await self.call("hal", tool, paper=paper))
             self.assertNotIn("fraction", seen)
             self.assertNotIn("0.25", seen)
+            self.assertNotIn("AI-Generated", seen)
+
+    async def test_only_the_author_offers_a_style_sample(self):
+        long = "I " + "write plainly " * 15 + "here. I stop. I go on a bit more.\n"
+        paper = await self.start("ivy", long)
+        made = await self.call("ivy", "style_sample_link", paper=paper)
+        self.assertFalse(made["used"])
+        page = await self.http("GET", made["style_link"])
+        self.assertIn("without AI wording", page.text)
+        guide = await self.call("ivy", "language_guide", paper=paper)
+        self.assertIsNone(guide["author_style"])
+        await self.http("POST", made["style_link"], data={"choice": "use"})
+        guide = await self.call("ivy", "language_guide", paper=paper)
+        self.assertEqual(guide["author_style"]["examples"], [long.strip()])
+        await self.http("POST", made["style_link"], data={"choice": "stop"})
+        guide = await self.call("ivy", "language_guide", paper=paper)
+        self.assertIsNone(guide["author_style"])
 
     async def test_edit_link_opens_only_its_own_paper(self):
         mine, other = await self.start("ivy"), await self.start("ivy")

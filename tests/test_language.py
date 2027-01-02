@@ -47,6 +47,11 @@ class RuleTest(unittest.TestCase):
         self.assertEqual(self.find("word " * 31 + "."), ["sentence_length"])
         self.assertEqual(self.find("One, two, three, four, five."), ["sentence_breaks"])
 
+    def test_even_sentences_are_flagged_once(self):
+        even = "One two three four five six. " * 4
+        self.assertEqual(self.find(even), ["sentence_rhythm"])
+        self.assertEqual(self.find("Short one here. " + even[:84]), [])
+
     def test_findings_point_at_the_text(self):
         text = "Costs $x$ fell [@a]. It was very fast."
         found = language.check("p", text)
@@ -149,7 +154,7 @@ class PaperLanguageTest(PapersCase):
         with closing(sqlite3.connect(self.p.path)) as db, db:
             db.executescript(
                 "DROP TABLE languages; DROP TABLE attempts; DROP TABLE reports; "
-                "DROP TABLE report_log; PRAGMA user_version=0;"
+                "DROP TABLE report_log; DROP TABLE styles; PRAGMA user_version=0;"
             )
         self.assertFalse(self.p.language(self.paper)["enabled"])
         self.assertEqual(len(self.p.list()), 1)

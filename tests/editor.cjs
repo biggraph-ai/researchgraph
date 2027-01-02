@@ -126,7 +126,7 @@ const [shots, given] = process.argv.slice(2);
     await api("paragraph_suggest", {
       paper,
       paragraph: other.paragraph,
-      text: `Better words. ${other.text}`,
+      text: `Better words describe this whole idea. ${other.text}`,
       note: "<img src=x onerror=alert(1)>",
     });
     await page.getByText("1 suggestion to review").waitFor({ state: "attached", timeout: 12000 });
@@ -149,6 +149,11 @@ const [shots, given] = process.argv.slice(2);
     await press("Open the first one");
     await press("Accept");
     await state("Saved");
+    await block(other).getByText("AI wording").waitFor();
+    await block(other).locator(".edit").click();
+    await page.getByText("Put these sentences in your own words").waitFor();
+    await shot("5-wording");
+    await press("Cancel");
 
     // Export.
     await press("Export");
@@ -165,7 +170,7 @@ const [shots, given] = process.argv.slice(2);
     // A phone, and a service that stops while there is unsaved text.
     await page.setViewportSize({ width: 390, height: 800 });
     await block(p).locator(".edit").click();
-    await shot("5-phone");
+    await shot("6-phone");
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await area.fill("Keep me.");
     server.removeAllListeners("exit");

@@ -9,6 +9,7 @@ import fitz
 from kgec.paper_files import parse
 from kgec.reports import statement
 from kgec.util import KGECError
+from kgec.wording import ai_wording
 
 from tests.test_papers import MD, PapersCase
 
@@ -180,6 +181,24 @@ class StructureTest(PapersCase):
         self.p.join(self.paper, a + "+1", b, rows[a + "+1"]["revision"], 0)
         count = statement(self.p, self.paper)["paragraphs"]
         self.assertEqual((count["ai_suggested"], count["ai_suggested_and_edited"]), (1, 1))
+
+    def test_ai_sentence_keeps_its_flag_through_a_join_and_a_split(self):
+        def flagged():
+            return {
+                p["paragraph"]: [s["text"] for s in p["sentences"]]
+                for p in ai_wording(self.p, self.paper)["paragraphs"]
+            }
+
+        a, b = [*self.rows()][:2]
+        new = "A warm cache answers most of these requests."
+        made = self.p.suggest(self.paper, b, f"{new} {self.rows()[b]['text']}")
+        self.p.decide(made["suggestion"], True)
+        self.assertEqual(flagged(), {b: [new]})
+        self.p.join(self.paper, a, b, 0, 1)
+        self.assertEqual(flagged(), {a: [new]})
+        row = self.rows()[a]
+        part = self.split(a, row["text"].index(new), row["revision"])["new_paragraph"]
+        self.assertEqual(flagged(), {part: [new]})
 
     def test_pdf_heading_can_be_edited_but_a_table_cannot(self):
         self.p.save(self.paper, self.find(self.paper, "A Study"), "A Study of Stores", 0)

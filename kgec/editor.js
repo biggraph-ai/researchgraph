@@ -46,7 +46,7 @@ async function send(name, body, headers) {
 }
 const call = (name, args = {}) =>
   send(name, JSON.stringify(args), { "Content-Type": "application/json" });
-const onPaper = (name, args) => call(name, { paper: doc.paper, ...args });
+const onPaper = (name, args = {}) => call(name, { paper: doc.paper, ...args });
 
 // Run one action at a time, and show its problem instead of losing it.
 async function act(label, work) {
@@ -168,6 +168,7 @@ function uploadView() {
 async function load(paper) {
   const next = await call("paper_document", { paper });
   const first = !doc || doc.paper !== paper || !doc.format;
+  next.flags = first ? new Map() : doc.flags;
   doc = next;
   $("title").textContent = doc.title;
   document.title = `${doc.title} · KGEC`;
@@ -187,6 +188,42 @@ async function load(paper) {
     );
   }
   render();
+  flag(next);
+}
+
+// Mark wording that came from accepted suggestions, for the author to rewrite.
+function flag(from) {
+  from.flagged = from.revision ? onPaper("ai_wording") : Promise.resolve({ paragraphs: [] });
+  from.flagged.then(
+    (found) => {
+      if (doc !== from) return;
+      doc.flags = new Map(found.paragraphs.map((p) => [p.paragraph, p.sentences.length]));
+      render();
+    },
+    () => {}, // The paragraph's own panel shows the problem.
+  );
+}
+
+async function flags(id, box) {
+  try {
+    const { paragraphs, cannot_see } = await doc.flagged;
+    const found = paragraphs.find((p) => p.paragraph === id);
+    if (!found) return;
+    box.append(
+      h("h3", {}, "Came from an AI suggestion"),
+      h("p", {}, "Put these sentences in your own words."),
+      h(
+        "ul",
+        { className: "feedback" },
+        found.sentences.map((s) =>
+          h("li", {}, s.kind === "ai" ? "" : h("span", { className: "kind" }, "Partly: "), s.text),
+        ),
+      ),
+      h("p", { className: "quiet" }, `KGEC cannot see: ${cannot_see}`),
+    );
+  } catch (error) {
+    box.append(h("p", {}, error.message));
+  }
 }
 
 // The paper in reading order
@@ -221,7 +258,7 @@ function render() {
     const id = p.paragraph;
     const s = pendingFor(id);
     const isOpen = id === open;
-    const sign = JSON.stringify([p, s && s.suggestion, isOpen, !isOpen && changed(p)]);
+    const sign = JSON.stringify([p, s && s.suggestion, isOpen, !isOpen && [changed(p), doc.flags.get(id)]]);
     items.push({ key: id, sign, make: () => (isOpen ? editor(p, s) : reading(p, s)) });
   }
   flush();
@@ -331,6 +368,7 @@ function reading(p, suggestion) {
       changed(p) && h("span", { className: "tag warn" }, "Not saved"),
       suggestion && h("span", { className: "tag" }, "Suggestion to review"),
       p.revision > 0 && h("span", {}, "Changed"),
+      doc.flags.has(p.paragraph) && h("span", { className: "tag warn" }, "AI wording"),
       p.joined.length > 0 && h("span", {}, pages(p)),
     ),
   );
@@ -414,6 +452,8 @@ function editor(p, suggestion) {
   const extra = h("div");
   const past = h("section");
   history(p, past);
+  const wording = h("section");
+  flags(id, wording);
   check();
   requestAnimationFrame(grow);
   const moved = draft.base !== p.revision;
@@ -445,6 +485,7 @@ function editor(p, suggestion) {
       { className: "panel" },
       suggestion && suggested(p, suggestion.suggestion, draft, area),
       feedback,
+      wording,
       past,
     ),
   );
