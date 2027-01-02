@@ -28,7 +28,7 @@ BINDINGS = {
 }
 
 
-def _item(paragraph, severity, code, message, before=(), after=()):
+def item(paragraph, severity, code, message, before=(), after=(), at=None):
     """One shape for all feedback, so other checkers can be added beside KGEC."""
     return {
         "paragraph": paragraph,
@@ -38,6 +38,7 @@ def _item(paragraph, severity, code, message, before=(), after=()):
         "message": message,
         "before": list(before),
         "after": list(after),
+        "at": at,
         "link": None,
     }
 
@@ -50,13 +51,13 @@ def review(paragraph, before, after):
     for code, message, extract in VALUES:
         x, y = extract(before), extract(after)
         if x != y:
-            result.append(_item(paragraph, "warning", code, message, x, y))
+            result.append(item(paragraph, "warning", code, message, x, y))
     checks, _ = guards.test(before, escape(after, quote=False))
     for code, message in BINDINGS.items():
         if not checks.get(code, True):
-            result.append(_item(paragraph, "warning", code, message))
+            result.append(item(paragraph, "warning", code, message))
     for f in semantic_findings(before, after):
         result.append(
-            _item(paragraph, "note", f["code"], f["question"], f["before"], f["after"])
+            item(paragraph, "note", f["code"], f["question"], f["before"], f["after"])
         )
     return result

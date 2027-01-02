@@ -201,6 +201,29 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         row = await self.call("eve", "paragraph_get", paper=paper, paragraph=key)
         self.assertEqual((row["text"], row["history"][0]["origin"]), ("My end.", "author"))
 
+    async def test_only_the_author_turns_the_language_on(self):
+        paper = await self.start("gus")
+        key = await self.find("gus", paper, "The end")
+        made = await self.call(
+            "gus", "language_setup", paper=paper, terms={"end": ["finish <b>"]}
+        )
+        page = await self.http("GET", made["setup_link"])
+        self.assertIn("end: finish &lt;b&gt;", page.text)
+        guide = await self.call("gus", "language_guide", paper=paper)
+        self.assertFalse(guide["enabled"])
+        args = {"paper": paper, "paragraph": key, "text": "The finish is very near."}
+        reply = await self.http(
+            "POST", made["setup_link"], data={"choice": "on", "terms": "end: finish"}
+        )
+        self.assertIn("language is on", reply.text)
+        tried = await self.call("gus", "paragraph_suggest", **args)
+        self.assertEqual(tried["status"], "needs changes")
+        self.assertNotIn("review_link", tried)
+        saved = await self.api("gus", "paragraph_save", **args, expected_revision=0)
+        self.assertEqual(saved.json()["revision"], 1)
+        off = await self.api("gus", "language_set", paper=paper, enabled=False)
+        self.assertEqual(off.json()["terms"], {"end": ["finish"]})
+
     async def test_links_cannot_be_changed_reused_or_kept(self):
         made = await self.call("fay", "paper_create", title="x")
         link = made["upload_link"]

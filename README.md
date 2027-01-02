@@ -609,15 +609,24 @@ mcpServers:
 | `paragraph_get`, `paragraph_check` | Read a paragraph and its history, get feedback on a draft |
 | `paragraph_suggest` | Propose text and get a review link. Nothing is saved yet |
 | `version_pin`, `version_restore` | Name a version that never changes, bring one back as new revisions |
+| `language_guide`, `language_setup` | Read the optional writing language, get a link where the author turns it on and approves terms |
 | `paper_export` | Build the saved paper or a pinned version and get a download link |
 
-The web API takes the same headers and a JSON object at `POST /api/<operation>`. It has every tool above plus the author's own actions: `paragraph_save` (with `expected_revision`, so a stale page cannot overwrite newer text), `suggestion_decide` and `paper_delete`. Call these only for an action the signed-in author took.
+The web API takes the same headers and a JSON object at `POST /api/<operation>`. It has every tool above plus the author's own actions: `paragraph_save` (with `expected_revision`, so a stale page cannot overwrite newer text), `suggestion_decide`, `language_set` and `paper_delete`. Call these only for an action the signed-in author took.
+
+**Writing language.** Each paper can turn on Clear, a small set of rules for plain research prose. It is off by default, and nothing below applies until the author turns it on. The author turns it on and approves a term list on a setup page (`language_setup` returns the link) or through `language_set`. The agent reads the rules with `language_guide`.
+
+When it is on, `paragraph_suggest` checks the agent's text first, as a compiler checks code. Text that breaks a rule comes back as `needs changes`, with the place of each finding in `at`. So does text that loses or adds a number, citation, formula, negation or degree of certainty, unless the agent names that change in `intended_changes` because the author asked for it. After five tries the author gets the text anyway, with its open findings shown. The author's own edits only get comments.
+
+The rules ask for a direct author voice: "we measured", not "it was measured". The agent may not claim work or opinions that the paper does not state.
+
+The rules are lexical patterns, so they can miss a problem or flag a good sentence. They cannot prove that the meaning is unchanged: the author still decides. They describe clear writing and are not tuned to any AI detector. Authors still need to follow their venue's rules on disclosing AI use.
 
 **Feedback.** Changed numbers, citations, formulas and units come back as `warning`; wording questions come back as `note`. Neither blocks a save. Edits that the file format cannot hold are refused, for example a blank line inside a paragraph. Word edits must keep specially formatted words. Only body paragraphs can be edited.
 
 **Export.** An author can export alone. The file name and result say `author approved`, and `independently_reviewed` is false. This is separate from the dual approval that `kgec compile` requires. LaTeX, Markdown, text and Word papers keep their format and everything outside the edited paragraphs. A PDF is rebuilt from its text as Word, Markdown, LaTeX or text, without the original layout or figures, and its tables and equations become plain text. PDF paragraphs follow the PDF's own text blocks, so one that crosses a page or column is split.
 
-**Storage.** Each user has one SQLite file under `--data`, in a folder named by a hash of the user ID. Papers are not encrypted, so use an encrypted disk, back the folder up, and run one service per folder on a local disk. The edit history is hash-chained to find damage; it is not proof against someone who can write to the disk. Uploads are read in a separate process with time and memory limits. Review links last 24 hours, upload and download links one hour. Anyone with a link can use it until then. Changing the service key cancels every link.
+**Storage.** Each user has one SQLite file under `--data`, in a folder named by a hash of the user ID. Papers are not encrypted, so use an encrypted disk, back the folder up, and run one service per folder on a local disk. The edit history is hash-chained to find damage; it is not proof against someone who can write to the disk. Uploads are read in a separate process with time and memory limits. Review and setup links last 24 hours, upload and download links one hour. Anyone with a link can use it until then. Changing the service key cancels every link.
 
 Nothing is sent to a model, a detector or any other service. Serve it over HTTPS. PyMuPDF is licensed under AGPL or a commercial license; settle which one applies before offering this as a hosted service.
 
