@@ -18,6 +18,10 @@ INLINE = re.compile(
     r"|(?P<strong>(?P<s>\*\*|__)(?=\S)[^*_\x60$<>[\]]*[^*_\x60$<>[\]\s](?P=s))"
     r"|(?P<em>(?P<e>[*_])(?=\S)[^*_\x60$<>[\]]*[^*_\x60$<>[\]\s](?P=e))"
 )
+PROTECTED_TITLE = re.compile(
+    r"references|bibliography|acknowledg[e]?ments?|funding|author contributions?|conflicts? of interest|competing interests?|disclosures?",
+    re.IGNORECASE,
+)
 MARKUP = re.compile(r"[\x60$]|!?\[[^]]*\]\(|<[^>]+>|[*_]{1,2}\S")
 
 
@@ -184,11 +188,7 @@ def inventory(data, suffix):
                 title = re.sub(r"^[.0-9]+\s+", "", title)
             if fmt == "md":
                 title = title.splitlines()[0].strip("# ")
-        if re.fullmatch(
-            r"references|bibliography|acknowledg[e]?ments?|funding|author contributions?|conflicts? of interest|competing interests?|disclosures?",
-            title,
-            re.IGNORECASE,
-        ):
+        if PROTECTED_TITLE.fullmatch(title):
             protected_level = row.get("level", 1)
         if protected_level and row["kind"] == "prose":
             row["kind"] = "protected"

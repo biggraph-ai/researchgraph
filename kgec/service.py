@@ -38,15 +38,19 @@ log = logging.getLogger("kgec.service")
 HOUR = 3600
 LIFETIME = {
     "upload": HOUR,
+    "edit": 24 * HOUR,
     "review": 24 * HOUR,
     "language": 24 * HOUR,
     "report": 24 * HOUR,
     "download": HOUR,
 }
 MIN_KEY = 32
+HERE = Path(__file__).parent
 COOKIE = "kgec_report"
 INSTRUCTIONS = """KGEC edits research papers one paragraph at a time.
-Start with paper_create and give the author its upload link, or paper_list.
+Start with paper_create and give the author its edit link, or paper_list. On that page
+the author uploads the file, edits each paragraph beside its feedback and pins versions.
+Get a new link for a paper with editor_link. Your pending suggestions appear there too.
 Read with paper_outline and paragraph_get. Propose new text with paragraph_suggest and
 give the author its review link: nothing changes until the author accepts there.
 Feedback marked "warning" is a changed fact to confirm; "note" is a wording question.
@@ -99,7 +103,17 @@ class Operations:
 
     def paper_create(self, title: str):
         made = self.papers.create(title)
-        return {**made, "upload_link": self.link("upload", made["paper"])}
+        return {
+            **made,
+            "edit_link": self.link("edit", made["paper"]),
+            "upload_link": self.link("upload", made["paper"]),
+        }
+
+    def editor_link(self, paper: str | None = None):
+        """Open the editing page for one paper, or for all the user's papers."""
+        if paper is not None:
+            self.papers.find(paper)
+        return {"paper": paper, "edit_link": self.link("edit", paper or "")}
 
     def paper_list(self):
         return {"papers": self.papers.list()}
@@ -161,7 +175,34 @@ class Operations:
         made = self.papers.export(paper, format, pin)
         return {**made, "download_link": self.link("download", made["export"])}
 
-    # The author's own actions. These are not offered to agents.
+    # The author's own actions, and reads that only the editing page needs. These are
+    # not offered to agents.
+
+    def paper_document(self, paper: str):
+        return self.papers.document(paper)
+
+    def paragraph_join(
+        self,
+        paper: str,
+        paragraph: str,
+        following: str,
+        expected_revision: int,
+        following_revision: int,
+    ):
+        return self.papers.join(
+            paper, paragraph, following, expected_revision, following_revision
+        )
+
+    def paragraph_split(
+        self, paper: str, paragraph: str, first: str, second: str, expected_revision: int
+    ):
+        return self.papers.split(paper, paragraph, first, second, expected_revision)
+
+    def version_compare(self, paper: str, pin: str, other: str | None = None):
+        return self.papers.compare(paper, pin, other)
+
+    def suggestion_get(self, suggestion: str):
+        return self.papers.suggestion(suggestion)
 
     def paragraph_save(
         self, paper: str, paragraph: str, text: str, expected_revision: int
@@ -181,11 +222,25 @@ class Operations:
 
 
 API = frozenset(
-    name for name in vars(Operations) if name.split("_")[0] in {"paper", "paragraph", "version", "suggestion", "language", "ai", "detector"}
+    name for name in vars(Operations) if name.split("_")[0] in {"paper", "paragraph", "version", "suggestion", "language", "ai", "detector", "editor"}
 )  # fmt: skip
 AUTHOR_ONLY = frozenset(
-    {"paragraph_save", "suggestion_decide", "language_set", "paper_delete"}
+    {
+        "paper_document",
+        "paragraph_save",
+        "paragraph_join",
+        "paragraph_split",
+        "version_compare",
+        "suggestion_get",
+        "suggestion_decide",
+        "language_set",
+        "paper_delete",
+    }
 )
+# An agent holds links to one paper. Only the platform gets a link to all of them.
+WHOLE_ACCOUNT = frozenset({"paper_list", "paper_create", "paper_delete"})
+EDITOR = API - {"editor_link", "language_set", "language_setup"}
+ASSETS = {"editor.js": "text/javascript", "editor.css": "text/css"}
 
 PAGE = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
@@ -382,6 +437,12 @@ def _reason(exc):
     return "Something went wrong", 500
 
 
+def _links(key, public_url):
+    # Links get their own key, derived so that restarts and replicas agree on it.
+    secret = hmac.new(key.encode(), b"kgec-links", hashlib.sha256).digest()
+    return Links(secret, public_url)
+
+
 def build(root, key, public_url, pangram=None):
     """Return the ASGI application. `key` is shared only with the platform server.
 
@@ -390,8 +451,7 @@ def build(root, key, public_url, pangram=None):
     if len(key) < MIN_KEY:
         raise KGECError(f"Use a service key of at least {MIN_KEY} characters")
     root = Path(root)
-    # Links get their own key, derived so that restarts and replicas agree on it.
-    links = Links(hmac.new(key.encode(), b"kgec-links", hashlib.sha256).digest(), public_url)
+    links = _links(key, public_url)
     mcp = FastMCP(
         "KGEC",
         instructions=INSTRUCTIONS,
@@ -424,8 +484,13 @@ def build(root, key, public_url, pangram=None):
 
     @mcp.tool(annotations=write)
     async def paper_create(title: str, ctx: Context) -> dict:
-        """Create an empty paper and return a one-hour link where the author uploads its file."""
+        """Create an empty paper and return a 24-hour link where the author uploads its file and edits it. upload_link is a one-hour link that only takes the file."""
         return await tool(ctx, "paper_create", title=title)
+
+    @mcp.tool(annotations=read)
+    async def editor_link(paper: Paper, ctx: Context) -> dict:
+        """Return a 24-hour link to the page where the author edits this paper, reviews suggestions and pins versions."""
+        return await tool(ctx, "editor_link", paper=paper)
 
     @mcp.tool(annotations=read)
     async def paper_list(ctx: Context) -> dict:
@@ -533,22 +598,24 @@ def build(root, key, public_url, pangram=None):
     async def health(request):
         return JSONResponse({"status": "ok", "version": __version__})
 
+    async def arguments(request, name):
+        raw = await _body(request, 10 * MAX_TEXT)
+        try:
+            args = json.loads(raw or b"{}")
+        except ValueError:
+            raise KGECError("Send a JSON object") from None
+        allowed = inspect.signature(getattr(Operations, name)).parameters
+        if not isinstance(args, dict) or not set(args) <= set(allowed) - {"self"}:
+            raise KGECError("Arguments: " + ", ".join(k for k in allowed if k != "self"))
+        return args
+
     @mcp.custom_route("/api/{name}", methods=["POST"])
     async def api(request):
         name = request.path_params["name"]
         if name not in API:
             return JSONResponse({"error": "Unknown operation"}, 404)
         try:
-            raw = await _body(request, 10 * MAX_TEXT)
-            try:
-                args = json.loads(raw or b"{}")
-            except ValueError:
-                raise KGECError("Send a JSON object") from None
-            allowed = inspect.signature(getattr(Operations, name)).parameters
-            if not isinstance(args, dict) or not set(args) <= set(allowed) - {"self"}:
-                raise KGECError(
-                    "Arguments: " + ", ".join(k for k in allowed if k != "self")
-                )
+            args = await arguments(request, name)
             return JSONResponse(await run(request.scope["kgec_folder"], name, args))
         except Exception as exc:
             reason, status = _reason(exc)
@@ -575,6 +642,60 @@ def build(root, key, public_url, pangram=None):
             if request.method == "POST":
                 return JSONResponse({"error": reason}, status)
             return _page("Link not available", f"<p>{escape(reason)}</p>", status)
+
+    @mcp.custom_route("/l/assets/{name}", methods=["GET"])
+    async def asset(request):
+        name = request.path_params["name"]
+        if name not in ASSETS:
+            return JSONResponse({"error": "Not found"}, 404)
+        return Response(HERE.joinpath(name).read_bytes(), media_type=ASSETS[name])
+
+    @mcp.custom_route("/l/edit/{token}", methods=["GET"])
+    async def editor(request):
+        try:
+            _, paper = links.read("edit", request.path_params["token"])
+        except Exception as exc:
+            reason, status = _reason(exc)
+            return _page("Link not available", f"<p>{escape(reason)}</p>", status)
+        page = HERE.joinpath("editor.html").read_text("utf-8")
+        return HTMLResponse(
+            page.replace("{paper}", escape(paper)),
+            headers={
+                "Content-Security-Policy": "default-src 'none'; style-src 'self'; "
+                "script-src 'self'; connect-src 'self'; form-action 'none'; "
+                "base-uri 'none'; frame-ancestors 'none'"
+            },
+        )
+
+    @mcp.custom_route("/l/edit/{token}/{name}", methods=["POST"])
+    async def edit(request):
+        """The editing page's own calls. The link decides whose papers, and which one."""
+        name = request.path_params["name"]
+        try:
+            folder, only = links.read("edit", request.path_params["token"])
+            store = Papers(root, folder)
+            if name == "upload":
+                paper = only or request.headers.get("x-paper", "")
+                filename = unquote(request.headers.get("x-filename", ""))
+                data = await _body(request, MAX_UPLOAD)
+                done = await anyio.to_thread.run_sync(
+                    store.upload, paper, filename, data
+                )
+                return JSONResponse(done)
+            if name not in EDITOR or (only and name in WHOLE_ACCOUNT):
+                return JSONResponse({"error": "Unknown operation"}, 404)
+            args = await arguments(request, name)
+            if only and args.get("paper", only) != only:
+                raise KGECError("This link opens a different paper")
+            if only and name.startswith("suggestion_"):
+                key = str(args.get("suggestion"))
+                item = await anyio.to_thread.run_sync(store.suggestion, key)
+                if item["paper"] != only:
+                    raise KGECError("This link opens a different paper")
+            return JSONResponse(await run(folder, name, args))
+        except Exception as exc:
+            reason, status = _reason(exc)
+            return JSONResponse({"error": reason}, status)
 
     @mcp.custom_route("/l/review/{token}", methods=["GET", "POST"])
     async def review(request):
@@ -687,7 +808,14 @@ def main():
         action="store_true",
         help="let authors send their own paper to Pangram. Needs PANGRAM_API_KEY",
     )
+    parser.add_argument(
+        "--local-author",
+        metavar="NAME",
+        help="print a link to the editing page, to try it on this computer",
+    )
     args = parser.parse_args()
+    if args.local_author and args.host not in {"127.0.0.1", "::1", "localhost"}:
+        parser.error("--local-author works only on this computer")
     if args.allow_pangram_upload and not os.environ.get("PANGRAM_API_KEY", "").strip():
         parser.error("Set PANGRAM_API_KEY")
     key = os.environ.get("KGEC_SERVICE_KEY", "")
@@ -697,6 +825,12 @@ def main():
         app = build(args.data, key, url, client)
     except KGECError as exc:
         parser.error(f"KGEC_SERVICE_KEY: {exc}")
+    if args.local_author:
+        try:
+            folder = user_folder(args.local_author)
+        except KGECError as exc:
+            parser.error(f"--local-author: {exc}")
+        print("Editing page:", _links(key, url).make("edit", folder, ""), flush=True)
     # Links are credentials, so request paths stay out of the access log.
     uvicorn.run(app, host=args.host, port=args.port, access_log=False)
 

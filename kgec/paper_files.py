@@ -77,16 +77,29 @@ def parse(data, fmt):
     except UnicodeDecodeError as exc:
         raise KGECError("Save this file as UTF-8 text and upload it again") from exc
     if fmt == "pdf":
+        from .ingestion.repair import repair
+
+        kept = []
         compounds = {
             m.lower()
             for row in rows
             for m in re.findall(r"[^\W\d_]+-[a-z]+", row["text"])
         }
-        for row in rows:
-            row["text"] = _join_lines(row["text"], compounds)
+        for row in repair(data, rows):
+            text = row["text"].rstrip()
+            for part in row.get("joined", ()):
+                # Remember where the join is, at a word, so that it can be undone.
+                done = _join_lines(text, compounds)
+                text = text + "\n" + part.pop("text").strip()
+                whole = _join_lines(text, compounds)
+                part["at"] = len(done) if whole[len(done) :][:1] == " " else max(
+                    0, whole.rfind(" ", 0, len(done))
+                )
+            row["text"] = _join_lines(text, compounds)
             if row["kind"] == "prose" and not re.search(r"[^\W\d_]{2}", row["text"]):
                 row["kind"] = "protected"
-        rows = [row for row in rows if row["text"]]
+            kept.append(row)
+        rows = [row for row in kept if row["text"]]
     if not rows:
         raise KGECError("No text found. A scanned paper needs text recognition first.")
     if len(rows) > MAX_PARAGRAPHS:
@@ -150,6 +163,7 @@ def _rebuild(blocks, edits, fmt):
     rows = [
         (b["kind"] == "section", one_line(edits.get(b["id"], b["text"])))
         for b in blocks
+        if b["kind"] != "page mark"
     ]
     if fmt == "txt":
         return ("\n\n".join(text for _, text in rows) + "\n").encode()
